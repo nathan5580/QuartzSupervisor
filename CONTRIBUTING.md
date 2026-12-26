@@ -43,7 +43,9 @@ CI also builds older service hosts with `-p:Quartz3Version=3.18.1 -p:UsePackaged
 
 ## Run several APIs
 
-Start these samples in separate shells. Set the sample tokens with your local secret provider. Use a distinct test-only token for each service. Both loopback hosts intentionally use `DefaultQuartzScheduler`.
+Run `bash Samples/package.sh` from the repository root with the .NET 11 SDK, `zip` and `unzip` to produce `artifacts/QuartzSupervisor-Demo.zip`. Extract the archive and run `bash launch.sh multi` with OpenSSL available. The [quick start](Samples/QuickStart/README.md) also covers the single-scheduler example and local viewer.
+
+To run individual services from source, start these samples in separate shells. Set the sample tokens with your local secret provider. Use a distinct test-only token for each service. Both loopback hosts intentionally use `DefaultQuartzScheduler`.
 
 | Project | Environment | Command |
 | --- | --- | --- |

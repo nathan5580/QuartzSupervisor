@@ -13,3 +13,5 @@
 **/node_modules/
 /artifacts/browser/
 /artifacts/compat/
+/artifacts/QuartzSupervisor-Demo.zip
+/artifacts/quick-start.*/

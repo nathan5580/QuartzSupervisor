@@ -49,3 +49,21 @@ jobs:
           QUARTZ3_SAMPLE: artifacts/compat/bin/Quartz3Api/release/Quartz3Api.dll
           QUARTZ4_SAMPLE: artifacts/compat/bin/Quartz4Api/release/Quartz4Api.dll
         run: node --test --test-name-pattern=standalone dashboard.test.mjs
+      - name: Package the portable demo
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: bash Samples/package.sh
+      - name: Make the tested NuGet packages available
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: QuartzSupervisor-NuGet
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+          compression-level: 0
+      - name: Share the demo with executable Mac launchers
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          path: artifacts/QuartzSupervisor-Demo.zip
+          archive: false
+          if-no-files-found: error

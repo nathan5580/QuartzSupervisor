@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://n8.lu/apps/quartz-supervisor/">Gallery</a> ·
   <a href="#try-it-locally">Try the demo</a> ·
   <a href="#embed-beside-your-scheduler">Embed</a> ·
   <a href="#one-or-many-apis">Connect APIs</a> ·
@@ -47,6 +48,10 @@ The solution uses SDK **11.0.101**, Quartz.NET **4.10.1** and a separate Quartz 
 
 ### Try it locally
 
+**Download a tested build.** Sign in to GitHub and open the latest successful [CI run on main](https://github.com/nathan5580/QuartzSupervisor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess). Under **Artifacts**, download **QuartzSupervisor-Demo.zip** and extract it. The [quick start](Samples/QuickStart/README.md) covers macOS, Linux and Windows. With the ASP.NET Core 11 runtime installed, run `bash launch.sh demo` or `bash launch.sh multi` from the extracted directory. The second command starts a Quartz 3 service, a Quartz 4 service and one local viewer.
+
+**From source**, use the .NET 11 SDK.
+
 ```sh
 dotnet run --project Samples/Embedded --no-launch-profile -- --environment Development --urls http://127.0.0.1:5000
 ```
@@ -55,7 +60,7 @@ Open [the demo](http://127.0.0.1:5000/quartz-supervisor/). It runs in-memory job
 
 ### Install the local packages
 
-Version `0.2.0` is a local build. Use the supplied NuGet directory or build it with the [contributor commands](CONTRIBUTING.md). Keep all three packages together in the feed and retain your usual upstream sources. From the consuming project, register the local directory once and add the dashboard.
+Version `0.2.0` is distributed as a local NuGet feed. Extract **QuartzSupervisor-NuGet** from the same [CI run](https://github.com/nathan5580/QuartzSupervisor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) or build it with the [contributor commands](CONTRIBUTING.md). Keep all three packages together in the feed and retain your usual upstream sources. From the consuming project, register the local directory once and add the dashboard.
 
 ```sh
 dotnet nuget add source /absolute/path/to/packages --name quartz-supervisor-local
