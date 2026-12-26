@@ -15,35 +15,29 @@ public partial class Overview : IDisposable
     [SupplyParameterFromQuery(Name = "scheduler")] public string? SchedulerName { get; set; }
     private readonly CancellationTokenSource _lifetime = new();
     private DashboardOverview? _overview;
-    private SchedulerDetails? _details;
+    private bool _canOperate;
+    private DashboardHistory? _recent;
+    private int _filter, _take = 8;
     private IReadOnlyList<DashboardExecution> _running = [];
     private DashboardHistory? _failures;
     private string _scheduler = "";
     private string? _error, _message;
-    private bool _loading = true, _acting, _refreshQueued, _refreshPending;
+    private bool _loading = true, _acting;
     private int _version;
     private DateTimeOffset _captured;
 
-    protected override void OnInitialized()
-    {
-        Updates.Changed += Changed;
-        _ = PollAsync();
-    }
-
     protected override async Task OnParametersSetAsync()
     {
-        var parametersVersion = ++_version;
+        ++_version;
+        if (Context.ShowDirectory) { _scheduler = ""; return; }
         var name = SchedulerName ?? Context.SchedulerName;
-        if (string.IsNullOrEmpty(name))
+        if (_scheduler != name)
         {
-            try { name = (await Queries.GetSchedulersAsync(_lifetime.Token)).FirstOrDefault()?.Name ?? ""; }
-            catch (Exception ex) when (ex is not OperationCanceledException) { _error = ex.Message; _loading = false; return; }
+            _overview = null; _message = null; _running = []; _failures = _recent = null;
+            _canOperate = false; _loading = true; Filter(0);
         }
-        if (parametersVersion != _version || _lifetime.IsCancellationRequested) return;
-        if (_scheduler != name) { _overview = null; _details = null; _message = null; }
         _scheduler = name;
         if (name.Length == 0) { _loading = false; return; }
-        Context.SchedulerName = name;
         await LoadAsync();
     }
 
@@ -54,46 +48,41 @@ public partial class Overview : IDisposable
         try
         {
             var overview = await Queries.GetOverviewAsync(scheduler, _lifetime.Token);
-            var details = await Queries.GetSchedulerDetailsAsync(scheduler, _lifetime.Token);
+            var canOperate = await Context.CanAsync(DashboardPermission.Operate, scheduler, _lifetime.Token);
             var running = await Queries.GetRunningAsync(scheduler, _lifetime.Token);
-            var failures = await Queries.GetHistoryAsync(scheduler, new ExecutionFilter { FailedOnly = true, FromUtc = DateTimeOffset.UtcNow.AddDays(-1) }, _lifetime.Token);
+            var recent = await Queries.GetHistoryAsync(scheduler, new(), _lifetime.Token);
+            var yesterday = DateTimeOffset.UtcNow.AddDays(-1);
+            var failures = !recent.Available || !recent.Page.HasMore
+                ? recent with { Page = recent.Page with { Items = recent.Page.Items.Where(e => e.IsError && e.StartedUtc >= yesterday).ToArray() } }
+                : await Queries.GetHistoryAsync(scheduler, new ExecutionFilter { FailedOnly = true, FromUtc = yesterday }, _lifetime.Token);
             if (version != _version || _lifetime.IsCancellationRequested) return;
-            _overview = overview; _details = details; _running = running; _failures = failures;
+            // A firing may finish between the live snapshot and the history read. Give its final result priority.
+            var completed = recent.Page.Items.Where(e => e.FireInstanceId is not null)
+                .Select(e => (e.InstanceId, e.FireInstanceId, e.StartedUtc)).ToHashSet();
+            _running = running.Where(e => !completed.Contains((e.InstanceId, e.FireInstanceId, e.StartedUtc))).ToArray();
+            _overview = overview; _canOperate = canOperate; _failures = failures; _recent = recent;
             _captured = DateTimeOffset.UtcNow; _error = null;
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (version == _version) _error = ex.Message; }
+        catch (Exception ex)
+        {
+            if (version != _version) return;
+            _overview = null; _canOperate = false;
+            _error = ex is UnauthorizedAccessException ? "Your account cannot view this scheduler."
+                : Context.Selected?.Issue ?? "The scheduler could not be reached. Check the connection and try again.";
+        }
         finally { if (version == _version) _loading = false; }
     }
 
-    private void Changed(string name)
+    private async Task RetryAsync()
     {
-        if (name != _scheduler || _lifetime.IsCancellationRequested) return;
-        _ = InvokeAsync(async () =>
+        try
         {
-            _refreshPending = true;
-            if (_refreshQueued) return;
-            _refreshQueued = true;
-            try
-            {
-                while (_refreshPending && !_lifetime.IsCancellationRequested)
-                {
-                    _refreshPending = false;
-                    await Task.Delay(250, _lifetime.Token);
-                    await LoadAsync();
-                    StateHasChanged();
-                }
-            }
-            catch (OperationCanceledException) { }
-            finally { _refreshQueued = false; }
-        });
-    }
-
-    private async Task PollAsync()
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
-        try { while (await timer.WaitForNextTickAsync(_lifetime.Token)) if (_details?.Capabilities.Remote == true) Changed(_scheduler); }
-        catch (OperationCanceledException) { }
+            if (Context.Selected?.Api is not null) Context.UpdateSchedulers(await Queries.RefreshSchedulersAsync(_lifetime.Token));
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return; }
+        catch (Exception ex) { _error = DashboardErrors.Describe(ex); return; }
+        await LoadAsync();
     }
 
     private async Task ChangeStatusAsync()
@@ -101,7 +90,8 @@ public partial class Overview : IDisposable
         if (_overview is null || _acting) return;
         var scheduler = _scheduler;
         var standby = _overview.Scheduler.Status == "Running";
-        if (standby && !await JS.InvokeAsync<bool>("confirm", "Put this scheduler in standby? Future firings pause; running jobs continue.")) return;
+        if (standby && !await JS.ConfirmAsync($"Pause {scheduler}?", "Future runs will wait until you restart this scheduler. Active jobs will finish normally.", "Standby")) return;
+        if (scheduler != _scheduler || _lifetime.IsCancellationRequested) return;
         _acting = true; _message = null;
         try
         {
@@ -112,12 +102,41 @@ public partial class Overview : IDisposable
             await LoadAsync();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (scheduler == _scheduler) _error = ex.Message; }
+        catch (Exception) { if (scheduler == _scheduler) _error = "Could not change scheduler status. Check access and refresh."; }
         finally { _acting = false; }
     }
 
+    private static string ChannelDescription(string mode) => mode switch
+    {
+        "local" => "Quartz listeners via SignalR · last refresh",
+        "remote" => "Remote Quartz events via SignalR · last refresh",
+        _ => "Periodic refresh · last successful snapshot"
+    };
+
+    private static string Count(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
+    private void Filter(int index) { _filter = index; _take = 8; }
+    private string Pressed(int index) => _filter == index ? "true" : "false";
+    private string FailureCount => _failures?.Available != true ? "—" : _failures.Page.Items.Count + (_failures.Page.HasMore ? "+" : "");
+    private IEnumerable<DashboardExecution> AllActivity => _filter switch
+    {
+        1 => _running,
+        2 => _failures?.Page.Items ?? [],
+        _ => _running.Concat(_recent?.Page.Items ?? []).DistinctBy(e => e.Id)
+    };
+    private int TotalActivity => AllActivity.Count();
+    private IEnumerable<DashboardExecution> Activity => AllActivity.Take(_take);
+    private static string Clock(DateTimeOffset? time) => time?.UtcDateTime.ToString("HH:mm:ss") ?? "—";
+    private string Day(DateTimeOffset? time) => time?.UtcDateTime.Date == _captured.UtcDateTime.Date ? "Today"
+        : time?.UtcDateTime.Date == _captured.UtcDateTime.Date.AddDays(1) ? "Tomorrow" : time?.UtcDateTime.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    private string Countdown(DateTimeOffset due)
+    {
+        var seconds = (long)Math.Ceiling((due - _captured).TotalSeconds);
+        return seconds <= 0 ? "Due" : seconds < 60 ? $"In {seconds}s" : seconds < 3600 ? $"In {seconds / 60}m {seconds % 60}s"
+            : seconds < 86400 ? $"In {seconds / 3600}h {seconds % 3600 / 60}m" : $"In {seconds / 86400}d";
+    }
+    private string Duration(DashboardExecution run) => DashboardTime.Duration((run.CompletedUtc ?? _captured) - run.StartedUtc);
     private string EntityUrl(string page, string group, string name) => Context.Url(page, _scheduler, new Dictionary<string, string?> { ["group"] = group, ["name"] = name });
     private string RunUrl(DashboardExecution run) => Context.Url("execution", _scheduler, new Dictionary<string, string?> { ["id"] = run.Id });
     private static string Time(DateTimeOffset? time) => time?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'") ?? "Not available";
-    public void Dispose() { ++_version; Updates.Changed -= Changed; _lifetime.Cancel(); _lifetime.Dispose(); }
+    public void Dispose() { ++_version; _lifetime.Cancel(); _lifetime.Dispose(); }
 }

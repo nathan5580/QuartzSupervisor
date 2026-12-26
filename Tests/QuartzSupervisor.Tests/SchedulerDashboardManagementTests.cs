@@ -153,6 +153,48 @@ public sealed class SchedulerDashboardManagementTests : IAsyncLifetime
         Assert.Empty((await queries.GetHistoryAsync(scheduler.SchedulerName, new() { TriggerName = "other" }, _ct)).Page.Items);
     }
     [Fact]
+    public async Task Native_statistics_include_neutral_outcomes_without_inflating_failure_counts()
+    {
+        var store = services.GetRequiredService<IExecutionHistoryStore>();
+        var now = DateTimeOffset.UtcNow;
+        var name = scheduler.SchedulerName;
+        var outcomes = new[] { JobRunResult.Skipped, JobRunResult.Cancelled, JobRunResult.Failed };
+        for (var i = 0; i < outcomes.Length; i++)
+            await store.AddExecution(new(name, "node", "group", "job", "triggers", "trigger", now.AddSeconds(i - 3),
+                TimeSpan.FromMilliseconds(i + 1), i == 0, null)
+            {
+                EntryId = $"entry-{i}",
+                Result = outcomes[i],
+                FireInstanceId = $"fire-{i}",
+                Manual = true
+            }, _ct);
+
+        var history = await queries.GetHistoryAsync(name, new(), _ct);
+        Assert.Equal(["Failed", "Cancelled", "Skipped"], history.Page.Items.Select(e => e.Status));
+        Assert.All(history.Page.Items, r => Assert.True(r.IsManualRun));
+        Assert.Single(history.Page.Items, r => r.IsError);
+        var failure = Assert.Single((await queries.GetHistoryAsync(name, new() { FailedOnly = true }, _ct)).Page.Items);
+        Assert.Equal("fire-2", failure.FireInstanceId);
+
+        var stats = await queries.GetStatisticsAsync(name, now.AddHours(-1), now, TimeSpan.FromMinutes(2), _ct);
+        Assert.NotNull(stats);
+        var chart = Dashboard.Services.ActivitySeries.FromStatistics(now, 60, stats,
+            [new("active", name, "job", "group", now, null, false)]);
+        Assert.Equal(4, chart.Total);
+        Assert.Equal(2, chart.Other);
+        Assert.Equal(1, chart.Failed);
+        Assert.Equal(1, chart.Running);
+        Assert.True(chart.UsesBucketPeak);
+        Assert.Equal(now.AddHours(-1), chart.Buckets[0].Start);
+        Assert.Equal(now, chart.Buckets[^1].End);
+        var raw = Dashboard.Services.ActivitySeries.Build(now, 60, history.Page.Items, []);
+        Assert.Equal(chart.Other, raw.Other);
+        Assert.Equal(chart.Failed, raw.Failed);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => queries.GetStatisticsAsync(name, now.AddHours(-1), now, TimeSpan.FromSeconds(1), _ct));
+    }
+
+    [Fact]
     public async Task Timeline_is_bounded_and_paused_triggers_are_not_projected()
     {
         await Create();

@@ -1,0 +1,14 @@
+<button type="button" class="icon-button row-toggle" title="@Label" aria-label="@Label" popovertarget="@_id">
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
+    </svg>
+</button>
+<div id="@_id" class="row-popover" popover="auto" role="group" aria-label="@Label">
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public RenderFragment? ChildContent { get; set; }
+    private readonly string _id = "commands-" + Guid.NewGuid().ToString("N");
+}

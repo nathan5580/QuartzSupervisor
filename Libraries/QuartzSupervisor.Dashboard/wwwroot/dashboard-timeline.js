@@ -30,6 +30,8 @@ function safeUrl(value) {
 
 function groupLabel(group) {
     const label = document.createElement("div");
+    // vis-timeline briefly creates an ungrouped lane while disposing the chart.
+    if (!group) return label;
     label.className = "quartz-timeline-group";
     const link = document.createElement("a");
     link.textContent = group.name;
@@ -72,7 +74,15 @@ function restartClock(state) {
         const now = new Date(state.captured + performance.now() - state.received);
         state.timeline.setCustomTime(now, "now");
         const running = state.items.get({ filter: item => item.running });
-        if (running.length) state.items.update(running.map(item => ({ id: item.id, end: now })));
+        if (running.length) {
+            const range = state.timeline.getWindow();
+            const minimum = (range.end - range.start) * 10 / Math.max(state.element.clientWidth, 1);
+            state.items.update(running.map(item => ({
+                id: item.id,
+                end: now,
+                type: now - new Date(item.start) < minimum ? "point" : "range"
+            })));
+        }
         if (state.following) {
             const range = state.timeline.getWindow();
             const half = (range.end - range.start) / 2;
@@ -85,7 +95,7 @@ function createTimeline(element, data, vis, callback) {
     const items = new vis.DataSet();
     const groups = new vis.DataSet();
     const timeline = new vis.Timeline(element, items, groups, {
-        start: new Date(data.start), end: new Date(data.end),
+        // Apply the window in render. A second, identical initial range can leave vis waiting for rangechanged.
         minHeight: 220, maxHeight: 720, zoomMin: 5000, zoomMax: 31 * 86400000,
         zoomKey: "ctrlKey", orientation: { axis: "top", item: "top" },
         groupOrder: "order", groupTemplate: groupLabel, groupHeightMode: "auto",
@@ -96,7 +106,7 @@ function createTimeline(element, data, vis, callback) {
     });
     timeline.addCustomTime(new Date(data.now), "now");
     timeline.setCustomTimeTitle("Current time (clock pauses offscreen and with reduced motion)", "now");
-    const state = { timeline, items, groups, callback, visible: data.visible, intersecting: false, motion: matchMedia("(prefers-reduced-motion: reduce)"), destroyed: false, expanded: new Map() };
+    const state = { element, timeline, items, groups, callback, visible: data.visible, intersecting: false, motion: matchMedia("(prefers-reduced-motion: reduce)"), destroyed: false, expanded: new Map() };
     timeline.on("rangechanged", event => {
         if (!event.byUser) return;
         state.following = false;
@@ -114,7 +124,11 @@ function createTimeline(element, data, vis, callback) {
     state.visibility = () => restartClock(state);
     document.addEventListener("visibilitychange", state.visibility);
     state.motion.addEventListener("change", state.visibility);
-    state.observer = new IntersectionObserver(entries => { state.intersecting = entries.some(entry => entry.isIntersecting); restartClock(state); });
+    state.observer = new IntersectionObserver(entries => {
+        if (!element.isConnected) { destroy(element); return; }
+        state.intersecting = entries.some(entry => entry.isIntersecting);
+        restartClock(state);
+    });
     state.observer.observe(element);
     timelines.set(element, state);
     return state;
@@ -127,7 +141,7 @@ export async function render(element, data, callback) {
         return;
     }
     const vis = await loadLibrary(data);
-    if (!element.isConnected) return;
+    if (!element.isConnected || element.closest("[hidden]")) return;
     const state = timelines.get(element) ?? createTimeline(element, data, vis, callback);
     const changedView = state.viewKey !== data.viewKey;
     state.viewKey = data.viewKey;

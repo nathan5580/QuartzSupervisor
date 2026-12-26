@@ -1,11 +1,26 @@
 @page "/job"
 <PageTitle>@(Create ? "Create job" : Name ?? "Job") · @Context.Title</PageTitle>
+<LiveRefresh Scheduler="@Context.SchedulerName" Refresh="LoadAsync" Enabled="@(!_acting && !Create)" />
 <main class="page" id="main-content" tabindex="-1">
     <nav class="breadcrumb" aria-label="Breadcrumb"><a href="@Context.Url("jobs")">Jobs</a><span aria-hidden="true"> / </span><span>@(Create ? "Create job" : Name ?? "Details")</span></nav>
     <header class="page-heading"><div><h1>@(Create ? "Create job" : Name ?? "Job details")</h1><p class="page-description">@(Create ? "Choose an implementation approved by this host." : $"{Group ?? "DEFAULT"} · {Context.SchedulerName}")</p></div>
-        @if (_job is not null && _operate && _job.Summary.TriggerCount > 0) { <button class="button-secondary" disabled="@_acting" @onclick="PauseResumeAsync">@(SchedulesPaused ? "Resume schedules" : "Pause schedules")</button> }
+        @if (_job is not null && _operate)
+        {
+            <div class="toolbar-actions">
+                @if (_job.Summary.TriggerCount > 0)
+                {
+                    <button class="button-secondary" disabled="@_acting" @onclick="PauseResumeAsync">
+                        <DashboardIcon Name="@(SchedulesPaused ? "play" : "pause")" />@(SchedulesPaused ? "Resume schedules" : "Pause schedules")
+                    </button>
+                }
+                @if (_job.ParameterSchema.Count == 0)
+                {
+                    <button class="button-primary" disabled="@_acting" @onclick="RunAsync"><DashboardIcon Name="play" />Run now</button>
+                }
+            </div>
+        }
     </header>
-    @if (_loading) { <p class="text-muted" role="status">Refreshing job…</p> }
+    @if (_loading && _job is null && _types.Count == 0) { <p class="text-muted" role="status">Refreshing job…</p> }
     @if (_error is not null) { <p class="notice notice-error" role="alert">@_error <button class="button-quiet" @onclick="LoadAsync">Refresh</button></p> }
     @if (_message is not null) { <p class="notice notice-success" role="status">@_message</p> }
     @if (Create)
@@ -32,32 +47,34 @@
     {
         <section class="panel panel-content" aria-label="Operational state"><dl class="detail-grid">
             <div><dt>State</dt><dd><span class="status-badge" data-state="@_job.Summary.State">@_job.Summary.State</span></dd></div><div><dt>Next run</dt><dd>@Time(_job.Summary.NextFireTimeUtc)</dd></div>
-            <div><dt>Running</dt><dd>@_job.Summary.RunningCount</dd></div><div><dt>Last result</dt><dd>@(_job.Summary.LastCompletedUtc is null ? "No recorded result" : _job.Summary.LastRunFailed == true ? "Failed" : "Completed")<span class="sub-cell">@Time(_job.Summary.LastCompletedUtc)</span></dd></div>
+            <div><dt>Running</dt><dd>@_job.Summary.RunningCount</dd></div><div><dt>Last result</dt><dd>@(_job.Summary.LastCompletedUtc is null ? "No recorded result" : _job.Summary.LastResult ?? (_job.Summary.LastRunFailed == true ? "Failed" : "Completed"))<span class="sub-cell">@Time(_job.Summary.LastCompletedUtc)</span></dd></div>
         </dl></section>
-        @if (_operate)
+        @if (_operate && _job.ParameterSchema.Count > 0)
         {
-            <section class="panel panel-content" id="run-job" aria-labelledby="run-heading"><h2 id="run-heading">Run now</h2><p>Request a one-time execution without changing existing schedules. Quartz may queue it until capacity is available.</p>
+            <details class="panel panel-content run-options" id="run-job" open="@Run"><summary><DashboardIcon Name="play" /> Run with parameters</summary><p class="help-text">Run once with these values. Existing schedules stay unchanged.</p>
                 <form @onsubmit="RunAsync" @onsubmit:preventDefault="true"><fieldset disabled="@_acting"><legend class="sr-only">Run parameters</legend>
                     <div class="form-grid"><ParameterFields Schema="_job.ParameterSchema" Values="_parameters" Prefix="run-job" AllowStoredValues="true" /></div>
                     <div class="form-actions"><button class="button-primary" type="submit">@(_acting ? "Working…" : "Run now")</button></div>
                 </fieldset></form>
+            </details>
+        }
+        @if (_running.Count > 0)
+        {
+            <section class="panel panel-content" aria-labelledby="job-running-heading"><h2 id="job-running-heading">Running executions</h2>
+                <ul class="detail-list">@foreach (var execution in _running) { <li @key="execution.Id"><a class="entity-link" href="@ExecutionUrl(execution)">Started @Time(execution.StartedUtc)</a><span> · @execution.InstanceId</span>@if (execution.Progress is not null) { <span> · @execution.Progress%</span> }<p>@execution.ProgressMessage</p></li> }</ul>
             </section>
         }
-        <section class="panel panel-content" aria-labelledby="job-running-heading"><h2 id="job-running-heading">Running executions</h2>
-            @if (_running.Count == 0) { <p class="text-muted">No running executions reported by this scheduler.</p> }
-            else { <ul class="detail-list">@foreach (var execution in _running) { <li @key="execution.Id"><a class="entity-link" href="@ExecutionUrl(execution)">Started @Time(execution.StartedUtc)</a><span> · @execution.InstanceId</span>@if (execution.Progress is not null) { <span> · @execution.Progress%</span> }<p>@execution.ProgressMessage</p></li> }</ul> }
-        </section>
         <section class="panel panel-content" aria-labelledby="job-triggers-heading"><div class="panel-header"><h2 id="job-triggers-heading">Schedules</h2>@if (_admin) { <a class="button-secondary" href="@NewTriggerUrl()">Add trigger</a> }</div>
-            @if (_job.Triggers.Any(x => x.State == "Paused") && _job.Triggers.Any(x => x.State != "Paused")) { <p class="notice">Some schedules are paused. Pause schedules applies to every trigger; open an individual trigger to resume only that schedule.</p> }
+            @if (_job.Triggers.Any(x => x.State == "Paused") && _job.Triggers.Any(x => x.State != "Paused")) { <p class="notice">Some schedules are paused. Pausing applies to all triggers. To resume just one, open its trigger.</p> }
             @if (_job.Triggers.Count == 0) { <p class="text-muted">No schedules. This job will only run when requested manually.</p> }
-            else { <div class="table-scroll" tabindex="0" role="region" aria-label="Job schedules"><table><thead><tr><th scope="col">Trigger</th><th scope="col">State</th><th scope="col">Next fire (UTC)</th></tr></thead><tbody>@foreach (var trigger in _job.Triggers) { <tr @key="(trigger.Group, trigger.Name)"><th scope="row"><a class="entity-link" href="@EntityUrl("trigger", trigger.Group, trigger.Name)">@trigger.Name</a><span class="sub-cell">@trigger.Group</span></th><td><span class="status-badge" data-state="@trigger.State">@trigger.State</span></td><td>@Time(trigger.NextFireTimeUtc)</td></tr> }</tbody></table></div> }
+            else { <div class="table-scroll" tabindex="0" role="region" aria-label="Job schedules"><table class="record-table"><thead><tr><th scope="col">Trigger</th><th scope="col">State</th><th scope="col">Next fire (UTC)</th></tr></thead><tbody>@foreach (var trigger in _job.Triggers) { <tr @key="(trigger.Group, trigger.Name)"><th scope="row"><a class="entity-link" href="@EntityUrl("trigger", trigger.Group, trigger.Name)">@trigger.Name</a><span class="sub-cell">@trigger.Group</span></th><td data-label="State"><span class="status-badge" data-state="@trigger.State">@trigger.State</span></td><td data-label="Next fire">@Time(trigger.NextFireTimeUtc)</td></tr> }</tbody></table></div> }
         </section>
-        <section class="panel panel-content" aria-labelledby="job-history-heading"><h2 id="job-history-heading">Native execution history</h2>
+        <section class="panel panel-content" aria-labelledby="job-history-heading"><h2 id="job-history-heading">Execution history</h2>
             @if (_history is not null)
             {
                 <p class="help-text">@_history.Description</p>@if (_history.Message is not null) { <p class="notice">@_history.Message</p> }
                 @if (_history.Available && _history.Page.Items.Count == 0) { <p class="text-muted">No recorded executions on this page.</p> }
-                @if (_history.Page.Items.Count > 0) { <div class="table-scroll" tabindex="0" role="region" aria-label="Job execution history"><table class="record-table"><thead><tr><th scope="col">Started (UTC)</th><th scope="col">Result</th><th scope="col">Completed (UTC)</th><th scope="col">Node</th></tr></thead><tbody>@foreach (var execution in _history.Page.Items) { <tr @key="execution.Id"><th scope="row" data-label="Started (UTC)"><a class="entity-link" href="@ExecutionUrl(execution)">@Time(execution.StartedUtc)</a></th><td data-label="Result">@(execution.IsError ? "Failed" : execution.CompletedUtc is null ? "Running" : "Completed")</td><td data-label="Completed">@Time(execution.CompletedUtc)</td><td data-label="Node">@execution.InstanceId</td></tr> }</tbody></table></div> }
+                @if (_history.Page.Items.Count > 0) { <div class="table-scroll" tabindex="0" role="region" aria-label="Job execution history"><table class="record-table"><thead><tr><th scope="col">Started (UTC)</th><th scope="col">Result</th><th scope="col">Completed (UTC)</th><th scope="col">Node</th></tr></thead><tbody>@foreach (var execution in _history.Page.Items) { <tr @key="execution.Id"><th scope="row" data-label="Started (UTC)"><a class="entity-link" href="@ExecutionUrl(execution)">@Time(execution.StartedUtc)</a></th><td data-label="Result">@execution.Status</td><td data-label="Completed">@Time(execution.CompletedUtc)</td><td data-label="Node">@execution.InstanceId</td></tr> }</tbody></table></div> }
                 <nav class="pager" aria-label="Execution history pages">@if (_history.Page.Skip > 0) { <a class="button-secondary" href="@HistoryUrl(Math.Max(0, _history.Page.Skip - _history.Page.PageSize))">Previous results</a> }@if (_history.Page.HasMore) { <a class="button-secondary" href="@HistoryUrl(_history.Page.Skip + _history.Page.PageSize)">More results</a> }</nav>
             }
         </section>

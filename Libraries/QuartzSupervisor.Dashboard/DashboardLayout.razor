@@ -1,98 +1,125 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @using Microsoft.JSInterop
-@using QuartzSupervisor.Dashboard.Services
-@using QuartzSupervisor.Integration
 @inject IJSRuntime JS
 @inject DashboardContext Context
 @inject ISchedulerDashboardQueries Queries
 
-<HeadContent>
-    <link rel="stylesheet" href="@Context.Asset("dashboard.css")" />
-    <link rel="icon" type="image/svg+xml" href="@Context.Asset("quartz-mark.svg")" />
-</HeadContent>
-<div class="app-shell">
-    <a class="skip-link" href="#main-content">Skip to main content</a>
+<div class="app-shell" data-interactive="@(RendererInfo.IsInteractive ? "true" : "false")">
+    <a class="skip-link" href="@Context.SkipLink">Skip to main content</a>
     <header class="app-header">
         <div class="header-inner">
-            <a class="brand" href="@Context.Url()" aria-label="@Context.Title">
-                <img class="brand-symbol" src="@Context.Asset("quartz-mark.svg")" width="36" height="36" alt="" />
+            <a class="brand" href="@Context.Url("", "")" aria-label="@Context.Title">
+                <img class="brand-symbol" src="@Context.Asset("quartz-mark.svg")" width="40" height="40" alt="" />
                 <span class="brand-name">@Context.Title</span>
             </a>
             <nav class="primary-nav" aria-label="Primary navigation">
-                <NavLink href="@Context.Url()" Match="NavLinkMatch.All">Overview</NavLink>
-                <NavLink href="@Context.Url("jobs")">Jobs</NavLink>
-                <NavLink href="@Context.Url("triggers")">Triggers</NavLink>
-                <NavLink href="@Context.Url("timeline")">Timeline</NavLink>
+                @if (Context.Selected is not null && !Context.ShowDirectory)
+                {
+                    @foreach (var (page, label) in _sections)
+                    {
+                        if (page == "schedulers" && Context.Schedulers.Count <= 1 || page == "logs" && _logsFor != Context.SchedulerName) continue;
+                        var active = Context.ActiveSection == page;
+                        <a href="@Context.Url(page, page == "schedulers" ? "" : null)" class="@(active ? "active" : null)"
+                           aria-current="@(active ? "page" : null)">@label</a>
+                    }
+                }
             </nav>
             <div class="header-tools">
-                @if (_schedulers.Count > 0)
+                @if (Context.Schedulers.Count > 1 && !Context.ShowDirectory)
                 {
                     <div class="scheduler-context">
                         <label class="sr-only" for="global-scheduler">Scheduler</label>
-                        <select id="global-scheduler" class="field" value="@Context.SchedulerName" @onchange="SelectScheduler">
-                            @foreach (var scheduler in _schedulers)
+                        <select id="global-scheduler" value="@Context.SchedulerName" @onchange="SelectScheduler">
+                            <option value="">All schedulers</option>
+                            @foreach (var scheduler in Context.Schedulers.Where(s => !s.IsEndpoint))
                             {
                                 <option value="@scheduler.Name">@scheduler.Name@(scheduler.Status == "Unavailable" ? " · unavailable" : "")</option>
                             }
                         </select>
                     </div>
-                    <a class="icon-button scheduler-settings" href="@Context.Url("scheduler")" aria-label="Scheduler settings and calendars" title="Scheduler settings and calendars">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-.6 2.2-2 .9-2.1-.6-2 3.5L4 10.6v2.8L2.3 15l2 3.5 2.1-.6 2 .9L9 21h4l.6-2.2 2-.9 2.1.6 2-3.5-1.7-1.6v-2.8L19.7 9l-2-3.5-2.1.6-2-.9L13 3H9Z" /><circle cx="11" cy="12" r="3" /></svg>
+                }
+                @if (Context.Schedulers.Count > 0)
+                {
+                    <button class="icon-button find-action" id="open-finder" type="button" aria-label="Search jobs, triggers and schedulers" aria-keyshortcuts="Control+k Meta+k" title="Search (⌘ K or Ctrl K)">
+                        <DashboardIcon Name="search" />
+                    </button>
+                }
+                @if (Context.Selected is not null && !Context.ShowDirectory)
+                {
+                    <a class="icon-button scheduler-settings" href="@Context.Url("scheduler")" aria-current="@(Context.ActiveSection == "scheduler" ? "page" : null)" aria-label="Scheduler settings and calendars" title="Scheduler settings and calendars">
+                        <DashboardIcon Name="settings" />
                     </a>
                 }
                 <button class="icon-button theme-toggle" type="button" @onclick="ToggleThemeAsync" aria-label="@ThemeAction" title="@ThemeAction">
-                    @if (_dark)
-                    {
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" /></svg>
-                    }
-                    else
-                    {
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.4 15.5A8.5 8.5 0 0 1 8.5 3.6 8.5 8.5 0 1 0 20.4 15.5Z" /></svg>
-                    }
+                    <DashboardIcon Name="@(_dark ? "sun" : "moon")" />
                 </button>
             </div>
         </div>
     </header>
-    @if (_error is not null)
-    {
-        <p class="notice notice-error shell-alert" role="alert">@_error</p>
-    }
     <div class="content">
-        @if (Context.ReadOnly)
+        @if (!_ready)
         {
-            <p class="access-mode"><span class="status-badge">Read-only</span> This dashboard allows inspection only.</p>
+            <main id="main-content"><p class="state-panel" role="status"><span class="loading-dot"></span>Connecting to schedulers…</p></main>
         }
-        @Body
+        else if (_error is not null || !Context.ShowDirectory && Context.Selected is null)
+        {
+            <main id="main-content" class="empty-state" tabindex="-1">
+                <h1>@(_error is not null ? "Connection unavailable" : "No scheduler available")</h1>
+                <p>@(_error ?? Context.Schedulers.FirstOrDefault(x => x.IsEndpoint)?.Issue ?? "Check your access and the scheduler configuration in the host.")</p>
+                <button class="button-primary" @onclick="() => LoadAsync(true)">Try again</button>
+                @if (Context.Schedulers.Count != 0) { <a class="button-secondary" href="@Context.Url("schedulers", "")">All schedulers</a> }
+            </main>
+        }
+        else
+        {
+            @if (Context.ReadOnly && !Context.ShowDirectory)
+            {
+                <p class="access-mode"><span class="status-badge">Read-only</span> You can inspect this scheduler.</p>
+            }
+            <div @key="Context.SchedulerName">@Body</div>
+            <QuickFind @key="Context.SchedulerName + Context.ShowDirectory" />
+        }
     </div>
 </div>
 
 @code {
+    private static readonly (string Page, string Label)[] _sections =
+        [("schedulers", "Schedulers"), ("", "Overview"), ("jobs", "Jobs"), ("triggers", "Triggers"), ("timeline", "Timeline"), ("logs", "Logs")];
     private readonly CancellationTokenSource _lifetime = new();
-    private IReadOnlyList<SchedulerSummary> _schedulers = [];
-    private string? _error;
-    private bool _dark;
+    private string? _error, _logsFor, _checkedScheduler;
+    private bool _ready, _dark;
     private string ThemeAction => _dark ? "Switch to light theme" : "Switch to dark theme";
 
-    protected override async Task OnInitializedAsync()
+    protected override Task OnInitializedAsync()
     {
         Context.Changed += OnContextChanged;
+        return LoadAsync(false);
+    }
+
+    private async Task LoadAsync(bool force)
+    {
+        _ready = false;
+        _error = null;
         try
         {
-            _schedulers = await Queries.GetSchedulersAsync(_lifetime.Token);
-            if (string.IsNullOrWhiteSpace(Context.SchedulerName) && _schedulers.Count > 0)
-                Context.SchedulerName = _schedulers[0].Name;
+            Context.UpdateSchedulers(force ? await Queries.RefreshSchedulersAsync(_lifetime.Token) : await Queries.GetSchedulersAsync(_lifetime.Token));
         }
-        catch (OperationCanceledException) { }
-        catch (UnauthorizedAccessException) { _error = "This session does not have dashboard access. Sign in through the host application."; }
-        catch (Exception) { _error = "The scheduler list could not be loaded. Refresh the page to try again."; }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (UnauthorizedAccessException) { _error = "Sign in through the host application."; }
+        catch (Exception) { _error = "Check your scheduler connections and API names."; }
+        finally { _ready = true; }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
-        _dark = await JS.InvokeAsync<bool>("quartzSupervisorTheme.isDark");
-        StateHasChanged();
+        try
+        {
+            _dark = await JS.InvokeAsync<bool>("quartzSupervisorTheme.isDark");
+            StateHasChanged();
+        }
+        catch (JSDisconnectedException) { }
     }
 
     private void SelectScheduler(ChangeEventArgs args)
@@ -100,10 +127,29 @@
         if (args.Value is string name) Context.SelectScheduler(name);
     }
 
-    private void OnContextChanged() => _ = InvokeAsync(StateHasChanged);
+    private void OnContextChanged() => _ = InvokeAsync(async () =>
+    {
+        if (_lifetime.IsCancellationRequested) return;
+        StateHasChanged();
+        var name = Context.Selected?.Name;
+        if (_checkedScheduler == name) return;
+        _checkedScheduler = name;
+        _logsFor = null;
+        if (name is null) return;
+        try
+        {
+            var allowed = await Context.CanAsync(DashboardPermission.ViewLogs, name, _lifetime.Token);
+            if (allowed && _checkedScheduler == name) _logsFor = name;
+            StateHasChanged();
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+    });
 
-    private async Task ToggleThemeAsync() =>
-        _dark = await JS.InvokeAsync<bool>("quartzSupervisorTheme.toggle");
+    private async Task ToggleThemeAsync()
+    {
+        try { _dark = await JS.InvokeAsync<bool>("quartzSupervisorTheme.toggle"); }
+        catch (JSDisconnectedException) { }
+    }
 
     public void Dispose()
     {

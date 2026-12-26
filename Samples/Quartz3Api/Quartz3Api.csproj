@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <RestoreAdditionalProjectSources Condition="'$(UsePackagedConnector)' == 'true'">$(MSBuildProjectDirectory)/../../artifacts/packages</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../SampleAuthentication.cs" Link="SampleAuthentication.cs" />
+    <PackageReference Include="Quartz" VersionOverride="$(Quartz3Version)" />
+    <PackageReference Include="Quartz.Extensions.Hosting" />
+    <ProjectReference Include="../../Libraries/QuartzSupervisor.Quartz3/QuartzSupervisor.Quartz3.csproj" Condition="'$(UsePackagedConnector)' != 'true'" />
+    <PackageReference Include="QuartzSupervisor.Quartz3" VersionOverride="$(PackageVersion)" Condition="'$(UsePackagedConnector)' == 'true'" />
+  </ItemGroup>
+</Project>

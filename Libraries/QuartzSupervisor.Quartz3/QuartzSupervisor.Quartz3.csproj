@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <PackageId>QuartzSupervisor.Quartz3</PackageId>
+    <Description>Lightweight ASP.NET Core connector for inspecting and operating existing Quartz.NET 3 schedulers with Quartz Supervisor.</Description>
+    <PackageTags>quartz;quartznet;dashboard;monitoring;aspnetcore</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Quartz" VersionOverride="[$(Quartz3MinimumVersion),4.0.0)" />
+  </ItemGroup>
+</Project>

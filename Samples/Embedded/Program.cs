@@ -13,7 +13,7 @@ if (builder.Environment.IsDevelopment())
 // Only delays, progress and a deliberate exception: no mail, files, payments or external APIs.
 builder.Services.AddQuartz(options =>
 {
-    options.ConfigureScheduler(scheduler => scheduler.InstanceName = "Embedded operations");
+    options.ConfigureScheduler(scheduler => scheduler.InstanceName = "Operations");
     options.UseInMemoryStore();
     options.AddJob<HeartbeatJob>(job => job.WithIdentity("heartbeat", "operations")
         .WithDescription("Checks the sample worker every 20 seconds; completes in 2 seconds.").StoreDurably());
@@ -43,7 +43,24 @@ builder.Services.AddQuartzHostedService(options => options.WaitForJobsToComplete
 
 var demoAuthentication = builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Dashboard:DemoAuthentication");
 if (demoAuthentication)
-    builder.Services.AddAuthentication("Demo").AddScheme<AuthenticationSchemeOptions, DemoAuthenticationHandler>("Demo", _ => { });
+{
+    // A real, signed cookie also authenticates the browser's WebSocket handshake.
+    builder.Services.AddAuthentication("Demo")
+        .AddScheme<AuthenticationSchemeOptions, DemoAuthenticationHandler>("Demo", options =>
+        {
+            options.ForwardDefaultSelector = context => !context.Request.Headers.ContainsKey("X-Dashboard-Demo-Role")
+                && context.Request.Cookies.ContainsKey("QuartzSupervisor.Sample") ? "DemoSession" : null;
+        })
+        .AddCookie("DemoSession", options =>
+        {
+            options.Cookie.Name = "QuartzSupervisor.Sample";
+            options.Cookie.SameSite = SameSiteMode.Strict;
+            options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
+            options.SlidingExpiration = false;
+            options.Events.OnRedirectToLogin = context => { context.Response.StatusCode = 401; return Task.CompletedTask; };
+            options.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = 403; return Task.CompletedTask; };
+        });
+}
 else
     builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
     {
@@ -56,17 +73,14 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("Operate", policy => policy.RequireRole("operator", "administrator"));
     options.AddPolicy("Administer", policy => policy.RequireRole("administrator"));
 });
-builder.Services.AddQuartzSupervisorDashboard(options =>
+builder.Services.AddQuartzSupervisorDashboard(builder.Configuration.GetSection("Dashboard"), options =>
 {
-    options.Path = builder.Configuration["Dashboard:Path"] ?? "/quartz-supervisor";
-    options.Title = "Quartz Supervisor · Embedded sample";
     options.RequireAuthentication = builder.Configuration.GetValue("Dashboard:RequireAuthentication", !builder.Environment.IsDevelopment());
-    options.ReadOnly = builder.Configuration.GetValue<bool>("Dashboard:ReadOnly");
     options.Management.RedactDiagnostic = text => text; // This sample emits only fixed, non-sensitive demonstration diagnostics.
     if (options.RequireAuthentication)
     {
-        options.OperatePolicy = "Operate";
-        options.AdministerPolicy = "Administer";
+        options.OperatePolicy ??= "Operate";
+        options.AdministerPolicy ??= "Administer";
     }
     options.Management.JobTypes.AddRange([
         new("heartbeat", "Heartbeat check", typeof(HeartbeatJob).AssemblyQualifiedName!, []),
@@ -78,12 +92,20 @@ builder.Services.AddQuartzSupervisorDashboard(options =>
 
 var app = builder.Build();
 if (builder.Configuration["Dashboard:PathBase"] is { Length: > 0 } pathBase) app.UsePathBase(pathBase);
+app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapStaticAssets();
-app.UseAntiforgery();
+if (demoAuthentication)
+{
+    app.MapPost("/demo/session", async (HttpContext context) =>
+    {
+        if (!context.Request.Headers.ContainsKey("X-Dashboard-Demo-Role")) return Results.Unauthorized();
+        await context.SignInAsync("DemoSession", context.User);
+        return Results.NoContent();
+    }).RequireAuthorization();
+}
+app.UseQuartzSupervisorDashboard();
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
-app.MapQuartzSupervisorDashboard();
 app.Run();
 
 public sealed class HeartbeatJob : IJob

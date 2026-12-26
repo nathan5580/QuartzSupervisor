@@ -23,10 +23,9 @@ public partial class Scheduler : IDisposable
     private CalendarDefinition? _editor;
     private string _scheduler = "", _dates = "";
     private string? _error, _message, _formError, _auditError;
-    private bool _loading = true, _acting, _replace, _reviewed, _refreshQueued, _refreshPending;
+    private bool _loading = true, _acting, _replace, _reviewed;
     private int _version;
     private DateTimeOffset _captured;
-    protected override void OnInitialized() { Updates.Changed += Changed; _ = PollAsync(); }
     protected override async Task OnParametersSetAsync()
     {
         var parametersVersion = ++_version;
@@ -42,7 +41,7 @@ public partial class Scheduler : IDisposable
             await LoadAsync();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { _error = ex.Message; _loading = false; }
+        catch (Exception ex) { _error = DashboardErrors.Describe(ex); _loading = false; }
     }
     private async Task LoadAsync()
     {
@@ -58,13 +57,13 @@ public partial class Scheduler : IDisposable
             if (details.Capabilities.CanAdminister)
             {
                 try { audit = await Queries.GetAuditAsync(scheduler, _lifetime.Token); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { auditError = ex.Message; }
+                catch (Exception ex) when (ex is not OperationCanceledException) { auditError = DashboardErrors.Describe(ex); }
             }
             if (version != _version || _lifetime.IsCancellationRequested) return;
             _details = details; _calendars = calendars; _audit = audit; _auditError = auditError; _error = null; _captured = DateTimeOffset.UtcNow;
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (version == _version) _error = ex.Message; }
+        catch (Exception ex) { if (version == _version) { _error = DashboardErrors.Describe(ex); _details = null; _calendars = []; _audit = []; } }
         finally { if (version == _version) _loading = false; }
     }
     private void NewCalendar()
@@ -123,7 +122,7 @@ public partial class Scheduler : IDisposable
             _affected = existing?.AffectedTriggers ?? []; _prospective = prospective; _reviewed = true;
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (scheduler == _scheduler) _formError = ex.Message; }
+        catch (Exception ex) { if (scheduler == _scheduler) _formError = DashboardErrors.Describe(ex); }
         finally { _acting = false; }
     }
     private async Task SaveAsync()
@@ -132,7 +131,9 @@ public partial class Scheduler : IDisposable
         var scheduler = _scheduler;
         var editor = _editor;
         var replace = _replace;
-        if (!await JS.InvokeAsync<bool>("confirm", $"{(replace ? "Replace" : "Create")} calendar '{editor.Name}'? Quartz will recalculate next fire times for affected triggers.")) return;
+        var action = replace ? "Replace" : "Create";
+        if (!await JS.ConfirmAsync($"{action} calendar {editor.Name}?", $"{scheduler} will recalculate the next run of each affected trigger.", $"{action} calendar")
+            || scheduler != _scheduler || !ReferenceEquals(editor, _editor) || _lifetime.IsCancellationRequested) return;
         _acting = true;
         try
         {
@@ -141,14 +142,15 @@ public partial class Scheduler : IDisposable
             _editor = null; _message = $"Calendar '{editor.Name}' saved. Affected triggers have been recalculated."; await LoadAsync();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (scheduler == _scheduler) _formError = ex.Message; }
+        catch (Exception ex) { if (scheduler == _scheduler) _formError = DashboardErrors.Describe(ex); }
         finally { _acting = false; }
     }
     private async Task DeleteAsync(CalendarDetails calendar)
     {
         if (_acting || _details?.Capabilities.CanAdminister != true) return;
         var scheduler = _scheduler;
-        if (!await JS.InvokeAsync<bool>("confirm", $"Delete calendar '{calendar.Definition.Name}'? This cannot be undone. Quartz rejects deletion while triggers still reference it.")) return;
+        if (!await JS.ConfirmAsync($"Delete calendar {calendar.Definition.Name}?", $"This permanently removes the calendar from {scheduler}. Quartz keeps calendars that triggers still use.", "Delete calendar", true)
+            || scheduler != _scheduler || _lifetime.IsCancellationRequested) return;
         _acting = true;
         try
         {
@@ -159,38 +161,10 @@ public partial class Scheduler : IDisposable
             await LoadAsync();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (scheduler == _scheduler) _error = ex.Message; }
+        catch (Exception ex) { if (scheduler == _scheduler) _error = DashboardErrors.Describe(ex); }
         finally { _acting = false; }
-    }
-    private void Changed(string name)
-    {
-        if (name != _scheduler || _lifetime.IsCancellationRequested) return;
-        _ = InvokeAsync(async () =>
-        {
-            _refreshPending = true;
-            if (_refreshQueued) return;
-            _refreshQueued = true;
-            try
-            {
-                while (_refreshPending && !_lifetime.IsCancellationRequested)
-                {
-                    _refreshPending = false;
-                    await Task.Delay(300, _lifetime.Token);
-                    await LoadAsync();
-                    StateHasChanged();
-                }
-            }
-            catch (OperationCanceledException) { }
-            finally { _refreshQueued = false; }
-        });
-    }
-    private async Task PollAsync()
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
-        try { while (await timer.WaitForNextTickAsync(_lifetime.Token)) if (_details?.Capabilities.Remote == true) Changed(_scheduler); }
-        catch (OperationCanceledException) { }
     }
     private string TriggerUrl(TriggerSummary trigger) => Context.Url("trigger", _scheduler, new Dictionary<string, string?> { ["group"] = trigger.Group, ["name"] = trigger.Name });
     private static string Time(DateTimeOffset? value) => value?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'") ?? "Not reported";
-    public void Dispose() { ++_version; Updates.Changed -= Changed; _lifetime.Cancel(); _lifetime.Dispose(); }
+    public void Dispose() { ++_version; _lifetime.Cancel(); _lifetime.Dispose(); }
 }

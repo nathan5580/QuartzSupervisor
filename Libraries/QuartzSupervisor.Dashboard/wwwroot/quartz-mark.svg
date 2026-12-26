@@ -1,7 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>Quartz Supervisor</title>
-  <rect width="1024" height="1024" rx="160" fill="#26282D"/>
-  <path fill-rule="evenodd" clip-rule="evenodd" d="M512 164 814 338v348L512 860 210 686V338L512 164Zm0 130L322 404v216l190 110 190-110V404L512 294Z" fill="#F4F5F7"/>
-  <path d="m512 164 302 174v348l-112-66V404L512 294V164Z" fill="#B5BBC5"/>
-  <path d="m613 608 90-53 156 270-91 53-155-270Z" fill="#B5BBC5"/>
+  <rect width="64" height="64" rx="18" fill="#11202e"/>
+  <path d="M32 9 52 20.5v23L32 55 12 43.5v-23Z" fill="#56dfb7"/>
+  <path d="M32 9 52 20.5v23L32 55V9Z" fill="#83d8ff"/>
+  <path d="M32 17 45 24.5v15L32 47 19 39.5v-15Z" fill="#11202e"/>
+  <path d="M32 23v9l6 3.5" fill="none" stroke="#fff9ee" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.8"/>
+  <path d="m41 41 10 11" stroke-linecap="round" stroke="#ffab70" stroke-width="7"/>
 </svg>

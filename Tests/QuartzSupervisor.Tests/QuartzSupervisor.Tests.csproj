@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
     <IsTestProject>true</IsTestProject>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
@@ -16,6 +17,7 @@
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../../Samples/Quartz3Api/Quartz3Api.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../Libraries/QuartzSupervisor.Dashboard/QuartzSupervisor.Dashboard.csproj" />
     <ProjectReference Include="../../Libraries/QuartzSupervisor.Integration/QuartzSupervisor.Integration.csproj" />
   </ItemGroup>

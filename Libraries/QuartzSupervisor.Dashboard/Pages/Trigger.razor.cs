@@ -10,7 +10,6 @@ public partial class Trigger : IDisposable
 {
     [Inject] public ISchedulerDashboardQueries Queries { get; set; } = default!;
     [Inject] public ISchedulerDashboardCommands Commands { get; set; } = default!;
-    [Inject] public ISchedulerDashboardUpdates Updates { get; set; } = default!;
     [Inject] public DashboardContext Context { get; set; } = default!;
     [Inject] public NavigationManager Navigation { get; set; } = default!;
     [Inject] public IJSRuntime JS { get; set; } = default!;
@@ -38,14 +37,7 @@ public partial class Trigger : IDisposable
     private IEnumerable<string> Misfires => _draft.Kind == "Cron"
         ? ["SmartPolicy", "IgnoreMisfires", "FireNow", "DoNothing"]
         : ["SmartPolicy", "IgnoreMisfires", "FireNow", "NextWithRemainingCount", "NextWithExistingCount", "NowWithRemainingCount", "NowWithExistingCount"];
-    protected override void OnInitialized() { Updates.Changed += OnUpdate; Context.Changed += OnContext; }
     protected override Task OnParametersSetAsync() => LoadAsync();
-    private void OnContext() => OnUpdate(Context.SchedulerName);
-    private void OnUpdate(string scheduler)
-    {
-        if (scheduler != Context.SchedulerName || _acting || _loading || _lifetime.IsCancellationRequested) return;
-        _ = InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
-    }
     private async Task LoadAsync()
     {
         var identity = (Context.SchedulerName, Group, Name, Create);
@@ -75,8 +67,14 @@ public partial class Trigger : IDisposable
             _running = trigger is null ? [] : running.Where(x => x.TriggerGroup == trigger.Summary.Group && x.TriggerName == trigger.Summary.Name).ToArray();
             if (!Create && trigger is null) _error = "Trigger not found. It may have completed or been removed; return to Triggers.";
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { if (request == _request) _error = $"Trigger could not be refreshed: {ex.Message}"; }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (request != _request) return;
+            _error = $"Trigger unavailable. {DashboardErrors.Describe(ex)}";
+            _operate = _admin = false;
+            _trigger = null; _history = null; _running = []; _calendars = [];
+        }
         finally { if (request == _request) _loading = false; }
     }
     private void BeginEdit()
@@ -103,8 +101,8 @@ public partial class Trigger : IDisposable
             if (identity != _identity || scheduler != Context.SchedulerName) return;
             _review = review; _preview = preview;
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { if (identity == _identity) _error = $"Schedule could not be previewed: {ex.Message} Correct the fields and preview again."; }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { if (identity == _identity) _error = $"Schedule could not be previewed: {DashboardErrors.Describe(ex)} Correct the fields and preview again."; }
         finally { _acting = false; }
     }
     private Task SaveAsync() => ActAsync(async scheduler =>
@@ -127,7 +125,8 @@ public partial class Trigger : IDisposable
     {
         if (_trigger is null || _acting) return;
         var trigger = _trigger.Summary; var scheduler = Context.SchedulerName;
-        if (!await JS.InvokeAsync<bool>("confirm", $"Delete {trigger.Group} / {trigger.Name} from {scheduler}? Quartz may remove its non-durable job if this is its last trigger. This cannot be undone.") || scheduler != Context.SchedulerName) return;
+        if (!await JS.ConfirmAsync($"Delete {trigger.Group} / {trigger.Name}?", $"This permanently removes the trigger from {scheduler}. Its job is also removed if it is non-durable and has no other triggers.", "Delete trigger", true)
+            || scheduler != Context.SchedulerName || _lifetime.IsCancellationRequested) return;
         await ActAsync(async selected =>
         {
             if (!await Commands.DeleteTriggerAsync(selected, trigger.Group, trigger.Name, _lifetime.Token)) throw new InvalidOperationException("Trigger was already removed.");
@@ -144,8 +143,8 @@ public partial class Trigger : IDisposable
             await command(scheduler);
             if (identity == _identity && scheduler == Context.SchedulerName) { _message = message; await LoadAsync(); }
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { if (identity == _identity) _error = $"Action failed: {ex.Message} Your draft has been kept. For a revision conflict, cancel editing, refresh, and reapply your changes."; }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { if (identity == _identity) _error = $"Action failed. {DashboardErrors.Describe(ex)} Your draft has been kept. For a revision conflict, cancel editing, refresh, and reapply your changes."; }
         finally { _acting = false; }
     }
     private string EntityUrl(string page, string group, string name) => Context.Url(page, query: new Dictionary<string, string?> { ["group"] = group, ["name"] = name });
@@ -180,5 +179,5 @@ public partial class Trigger : IDisposable
         ("End", value.EndUtc is null ? "No end" : Time(value.EndUtc)), ("Priority", value.Priority.ToString(CultureInfo.InvariantCulture)),
         ("Calendar", value.CalendarName ?? "None"), ("Misfire policy", value.Misfire)
     ];
-    public void Dispose() { Updates.Changed -= OnUpdate; Context.Changed -= OnContext; ++_request; _lifetime.Cancel(); _lifetime.Dispose(); }
+    public void Dispose() { ++_request; _lifetime.Cancel(); _lifetime.Dispose(); }
 }

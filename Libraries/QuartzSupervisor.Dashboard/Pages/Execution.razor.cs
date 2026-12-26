@@ -19,11 +19,10 @@ public partial class Execution : IDisposable
     private SchedulerDetails? _details;
     private string _scheduler = "";
     private string? _loadedId, _error, _message;
-    private bool _loading = true, _acting, _requested, _refreshQueued, _refreshPending;
+    private bool _loading = true, _acting, _requested;
     private int _version;
     private DateTimeOffset _captured;
     private bool CanCancel => !_requested && _run is { CompletedUtc: null, FireInstanceId: not null } && _details?.Capabilities.CanOperate == true && _run.InstanceId == _details.InstanceId;
-    protected override void OnInitialized() { Updates.Changed += Changed; _ = PollAsync(); }
     protected override async Task OnParametersSetAsync()
     {
         ++_version;
@@ -48,7 +47,7 @@ public partial class Execution : IDisposable
             _details = details; _run = run; _captured = DateTimeOffset.UtcNow; _error = null;
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (version == _version) _error = ex.Message; }
+        catch (Exception ex) { if (version == _version) { _error = DashboardErrors.Describe(ex); _run = null; _details = null; } }
         finally { if (version == _version) _loading = false; }
     }
     private async Task CancelAsync()
@@ -57,7 +56,8 @@ public partial class Execution : IDisposable
         var scheduler = _scheduler;
         var id = _loadedId;
         var fireId = _run!.FireInstanceId!;
-        if (!await JS.InvokeAsync<bool>("confirm", "Request cooperative cancellation on this scheduler node? The job must observe its cancellation token; this does not force-stop the job or undo its work.")) return;
+        if (!await JS.ConfirmAsync($"Cancel {_run.JobName}?", $"This asks {scheduler} to interrupt this run. The job must support cancellation. Work already done remains in place.", "Request cancellation", true)
+            || scheduler != _scheduler || id != _loadedId || !CanCancel || _lifetime.IsCancellationRequested) return;
         _acting = true;
         try
         {
@@ -68,38 +68,10 @@ public partial class Execution : IDisposable
             await LoadAsync();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (scheduler == _scheduler && id == _loadedId) _error = ex.Message; }
+        catch (Exception ex) { if (scheduler == _scheduler && id == _loadedId) _error = DashboardErrors.Describe(ex); }
         finally { _acting = false; }
-    }
-    private void Changed(string name)
-    {
-        if (name != _scheduler || _lifetime.IsCancellationRequested) return;
-        _ = InvokeAsync(async () =>
-        {
-            _refreshPending = true;
-            if (_refreshQueued) return;
-            _refreshQueued = true;
-            try
-            {
-                while (_refreshPending && !_lifetime.IsCancellationRequested)
-                {
-                    _refreshPending = false;
-                    await Task.Delay(250, _lifetime.Token);
-                    await LoadAsync();
-                    StateHasChanged();
-                }
-            }
-            catch (OperationCanceledException) { }
-            finally { _refreshQueued = false; }
-        });
-    }
-    private async Task PollAsync()
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
-        try { while (await timer.WaitForNextTickAsync(_lifetime.Token)) if (_run is { CompletedUtc: null }) Changed(_scheduler); }
-        catch (OperationCanceledException) { }
     }
     private string EntityUrl(string page, string group, string name) => Context.Url(page, _scheduler, new Dictionary<string, string?> { ["group"] = group, ["name"] = name });
     private static string Time(DateTimeOffset? value) => value?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff 'UTC'") ?? "Not reported";
-    public void Dispose() { ++_version; Updates.Changed -= Changed; _lifetime.Cancel(); _lifetime.Dispose(); }
+    public void Dispose() { ++_version; _lifetime.Cancel(); _lifetime.Dispose(); }
 }

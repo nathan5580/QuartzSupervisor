@@ -37,9 +37,41 @@ public sealed class DashboardContext
         }
     }
 
+    internal string SkipLink => new Uri(_navigation.Uri).PathAndQuery + "#main-content";
     public string RootPath => _applicationPath + _options.Path;
     public string Title => _options.Title;
-    public bool ReadOnly => _options.ReadOnly;
+    public IReadOnlyList<SchedulerSummary> Schedulers { get; private set; } = [];
+    public SchedulerSummary? Selected => Schedulers.FirstOrDefault(x => x.Name == SchedulerName && !x.IsEndpoint);
+    public bool ReadOnly => _options.ReadOnly || Selected?.ReadOnly == true;
+    private string Page
+    {
+        get
+        {
+            var path = new Uri(_navigation.Uri).AbsolutePath.TrimEnd('/');
+            return path.StartsWith(RootPath + "/", StringComparison.OrdinalIgnoreCase)
+                ? path[(RootPath.Length + 1)..].ToLowerInvariant() : "";
+        }
+    }
+
+    public bool ShowDirectory => Page == "schedulers" || (Page.Length == 0 && Schedulers.Count > 1
+        && !QueryHelpers.ParseQuery(new Uri(_navigation.Uri).Query).ContainsKey("scheduler"));
+
+    public string ActiveSection => ShowDirectory ? "schedulers" : Page switch
+    {
+        "job" => "jobs",
+        "trigger" => "triggers",
+        "execution" => "timeline",
+        "overview" => "",
+        var page => page
+    };
+
+    internal void UpdateSchedulers(IReadOnlyList<SchedulerSummary> schedulers)
+    {
+        Schedulers = schedulers;
+        if (string.IsNullOrWhiteSpace(schedulerName) || ShowDirectory && Selected is null)
+            schedulerName = schedulers.FirstOrDefault(s => !s.IsEndpoint)?.Name ?? "";
+        Changed?.Invoke();
+    }
     public event Action? Changed;
 
     public string Url(string page = "", string? schedulerName = null, IReadOnlyDictionary<string, string?>? query = null)
@@ -68,12 +100,17 @@ public sealed class DashboardContext
 
     public void SelectScheduler(string name)
     {
-        SchedulerName = name;
+        if (string.IsNullOrEmpty(name))
+        {
+            _navigation.NavigateTo(Url("schedulers", ""));
+            return;
+        }
         var current = new Uri(_navigation.Uri);
         var page = current.AbsolutePath.StartsWith(RootPath + "/", StringComparison.OrdinalIgnoreCase)
             ? current.AbsolutePath[(RootPath.Length + 1)..] : "";
         var query = QueryHelpers.ParseQuery(current.Query).ToDictionary(pair => pair.Key, pair => (string?)pair.Value.ToString());
-        foreach (var key in new[] { "group", "name", "id", "skip" }) query.Remove(key);
+        foreach (var key in new[] { "group", "name", "id", "skip", "historySkip", "create", "run", "jobGroup", "jobName" }) query.Remove(key);
+        if (page == "schedulers") page = "";
         if (page is "job" or "trigger" or "execution") page = page == "job" ? "jobs" : page == "trigger" ? "triggers" : "timeline";
         _navigation.NavigateTo(Url(page, name, query));
     }
@@ -81,6 +118,7 @@ public sealed class DashboardContext
     internal void SynchronizeSelection()
     {
         var query = QueryHelpers.ParseQuery(new Uri(_navigation.Uri).Query);
-        if (query.TryGetValue("scheduler", out var selected)) SchedulerName = selected.ToString();
+        if (query.TryGetValue("scheduler", out var selected) && !string.IsNullOrWhiteSpace(selected)) schedulerName = selected.ToString();
+        Changed?.Invoke();
     }
 }

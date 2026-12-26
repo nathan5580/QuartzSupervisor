@@ -1,6 +1,7 @@
 @page "/scheduler"
 @using QuartzSupervisor.Integration
 <PageTitle>Scheduler · @Context.Title</PageTitle>
+<LiveRefresh Scheduler="@_scheduler" Refresh="LoadAsync" Enabled="@(!_acting && _editor is null)" />
 <main class="page" id="main-content" tabindex="-1">
     <nav class="breadcrumb" aria-label="Breadcrumb"><a href="@Context.Url("", _scheduler)">Overview</a><span aria-hidden="true"> / </span><span>Scheduler</span></nav>
     <header class="page-heading"><div><h1>Scheduler</h1><p class="page-description">Configuration, observable nodes, calendars, and administrative activity.</p></div><button class="button-secondary" @onclick="LoadAsync" disabled="@_loading">Refresh</button></header>

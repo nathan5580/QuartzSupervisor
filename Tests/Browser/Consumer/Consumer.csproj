@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Deliberately no host Razor files or project references. Exercise the installed NuGet package. -->
+  <PropertyGroup>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
+    <RestoreAdditionalProjectSources>$(MSBuildProjectDirectory)/../../../artifacts/packages</RestoreAdditionalProjectSources>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="QuartzSupervisor" VersionOverride="$(PackageVersion)" />
+  </ItemGroup>
+</Project>

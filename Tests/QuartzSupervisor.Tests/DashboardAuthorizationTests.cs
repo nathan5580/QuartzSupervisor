@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -21,6 +22,107 @@ namespace QuartzSupervisor.Tests;
 
 public sealed class DashboardAuthorizationTests
 {
+    [Fact]
+    public async Task Configured_scheme_and_policy_cover_the_dashboard_and_its_live_connection_only()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddAuthentication("unrelated")
+            .AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>("dashboard", _ => { });
+        builder.Services.AddAuthorization(o => o.AddPolicy("Team", p => p.RequireRole("DashboardAdmin")));
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Dashboard:Path"] = "/ops/quartz",
+            ["Dashboard:AuthenticationSchemes:0"] = "dashboard",
+            ["Dashboard:AccessPolicy"] = "Team",
+            ["Dashboard:ReadOnly"] = "true",
+            ["Dashboard:Title"] = "Operations board",
+            ["Dashboard:Logs:MinimumLevel"] = "Warning"
+        });
+        builder.Services.AddQuartzSupervisorDashboard(builder.Configuration.GetSection("Dashboard"));
+        await using var app = builder.Build();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.UseAntiforgery();
+        app.MapGet("/health", () => "ok");
+        app.MapQuartzSupervisorDashboard();
+        await app.StartAsync();
+
+        using var client = app.GetTestClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/ops/quartz/logs")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync("/ops/quartz/_blazor/negotiate?negotiateVersion=1", null)).StatusCode);
+        client.DefaultRequestHeaders.Add("X-Test-User", "reader");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/ops/quartz/")).StatusCode);
+        client.DefaultRequestHeaders.Add("X-Test-Dashboard-Admin", "true");
+        Assert.Contains("Operations board", await client.GetStringAsync("/ops/quartz/"));
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/ops/quartz/_blazor/negotiate?negotiateVersion=1", null)).StatusCode);
+        var settings = app.Services.GetRequiredService<QuartzSupervisorOptions>();
+        Assert.True(settings.ReadOnly);
+        Assert.Equal(LogLevel.Warning, settings.Logs.MinimumLevel);
+    }
+
+    [Fact]
+    public async Task Operational_events_are_scoped_redacted_bounded_and_authorized_independently_of_the_audit()
+    {
+        var identity = new MutableAuthenticationState();
+        identity.SetUser("operator", "diagnostics");
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddQuartz(q => q.ConfigureScheduler(s => s.InstanceName = "billing"));
+        builder.Services.AddAuthorization(o => o.AddPolicy("Troubleshoot", p => p.RequireRole("diagnostics")));
+        builder.Services.AddQuartzSupervisorDashboard(o =>
+        {
+            o.LogsPolicy = "Troubleshoot";
+            o.Logs.Capacity = 2;
+            o.Logs.IncludeTargetNames = false;
+            o.Logs.SchedulerEvents = false;
+            o.Logs.Connections = false;
+            o.Management.AuditCapacity = 1;
+        });
+        builder.Services.AddScoped<AuthenticationStateProvider>(_ => identity);
+        await using var app = builder.Build();
+        await using var scope = app.Services.CreateAsyncScope();
+        var commands = scope.ServiceProvider.GetRequiredService<ISchedulerDashboardCommands>();
+        var queries = scope.ServiceProvider.GetRequiredService<ISchedulerDashboardQueries>();
+        var scheduler = await scope.ServiceProvider.GetRequiredService<ISchedulerFactory>().GetScheduler();
+        var ct = CancellationToken.None;
+        try
+        {
+            await commands.StartSchedulerAsync("billing", ct);
+            await commands.StandbySchedulerAsync("billing", ct);
+            await commands.StartSchedulerAsync("billing", ct);
+            var events = await queries.GetLogsAsync("billing", ct);
+            Assert.Equal(["scheduler.start accepted", "scheduler.standby accepted"], events.Select(e => e.EventName));
+            Assert.All(events, e => Assert.Null(e.Target));
+            Assert.Empty(await queries.GetLogsAsync("other", ct));
+            Assert.Equal("operator", Assert.Single(await queries.GetAuditAsync("billing", ct)).Actor);
+            identity.SetUser("reader");
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => queries.GetLogsAsync("billing", ct));
+            identity.SetUser("viewer", "diagnostics");
+            var options = app.Services.GetRequiredService<QuartzSupervisorOptions>();
+            options.ReadOnly = true;
+            Assert.NotEmpty(await queries.GetLogsAsync("billing", ct));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => commands.StandbySchedulerAsync("billing", ct));
+            options.Logs.Enabled = false;
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => queries.GetLogsAsync("billing", ct));
+        }
+        finally { await scheduler.Shutdown(); }
+    }
+
+    [Fact]
+    public void Configuration_rejects_mistyped_log_options_and_ambiguous_authentication()
+    {
+        var section = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        { ["Logs:IncludeSensitiveData"] = "true" }).Build();
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddQuartzSupervisorDashboard(section));
+        Assert.Throws<ArgumentException>(() => new ServiceCollection().AddQuartzSupervisorDashboard(o =>
+        {
+            o.RequireAuthentication = false;
+            o.AuthenticationSchemes = ["Cookies"];
+        }));
+    }
+
     [Fact]
     public async Task Dashboard_requires_authentication_without_protecting_host_api_routes()
     {
@@ -271,14 +373,14 @@ public sealed class DashboardAuthorizationTests
         {
             user = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim(ClaimTypes.Name, name) }
                 .Concat(roles.Select(role => new Claim(ClaimTypes.Role, role))), "test"));
-            NotifyAuthenticationStateChanged(GetAuthenticationStateAsync());
+            NotifyAuthenticationStateChanged(Task.FromResult(new AuthenticationState(user)));
         }
         public void Expire() => ((ClaimsIdentity)user.Identity!).AddClaim(
             new Claim("exp", DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)));
         public void SetAnonymous()
         {
             user = new ClaimsPrincipal(new ClaimsIdentity());
-            NotifyAuthenticationStateChanged(GetAuthenticationStateAsync());
+            NotifyAuthenticationStateChanged(Task.FromResult(new AuthenticationState(user)));
         }
     }
 

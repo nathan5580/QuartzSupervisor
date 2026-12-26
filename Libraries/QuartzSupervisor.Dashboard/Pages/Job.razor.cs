@@ -9,7 +9,6 @@ public partial class Job : IDisposable
 {
     [Inject] public ISchedulerDashboardQueries Queries { get; set; } = default!;
     [Inject] public ISchedulerDashboardCommands Commands { get; set; } = default!;
-    [Inject] public ISchedulerDashboardUpdates Updates { get; set; } = default!;
     [Inject] public DashboardContext Context { get; set; } = default!;
     [Inject] public NavigationManager Navigation { get; set; } = default!;
     [Inject] public IJSRuntime JS { get; set; } = default!;
@@ -31,14 +30,7 @@ public partial class Job : IDisposable
     private string? _error, _message;
     private int _request;
     private IReadOnlyList<DashboardParameter> CreationSchema => _types.FirstOrDefault(x => x.Key == _draft.JobTypeKey)?.Parameters ?? [];
-    protected override void OnInitialized() { Updates.Changed += OnUpdate; Context.Changed += OnContext; }
     protected override Task OnParametersSetAsync() => LoadAsync();
-    private void OnContext() => OnUpdate(Context.SchedulerName);
-    private void OnUpdate(string scheduler)
-    {
-        if (scheduler != Context.SchedulerName || _acting || _loading || _lifetime.IsCancellationRequested) return;
-        _ = InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
-    }
     private async Task LoadAsync()
     {
         var identity = (Context.SchedulerName, Group, Name, Create);
@@ -68,8 +60,14 @@ public partial class Job : IDisposable
             if (string.IsNullOrEmpty(_draft.JobTypeKey) && types.Count > 0) _draft.JobTypeKey = types[0].Key;
             if (!Create && job is null) _error = "Job not found. It may have been removed; return to Jobs or select another scheduler.";
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { if (request == _request) _error = $"Job could not be refreshed: {ex.Message}"; }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (request != _request) return;
+            _error = $"Job unavailable. {DashboardErrors.Describe(ex)}";
+            _operate = _admin = false;
+            _job = null; _history = null; _running = []; _types = [];
+        }
         finally { if (request == _request) _loading = false; }
     }
     private void TypeChanged() => _draft.Parameters.Clear();
@@ -88,7 +86,7 @@ public partial class Job : IDisposable
         await Commands.TriggerJobAsync(scheduler, job.Summary.Group, job.Summary.Name, _lifetime.Token, _parameters);
         foreach (var field in job.ParameterSchema.Where(x => x.Sensitive)) _parameters.Remove(field.Name);
     }, "Run requested. Running executions and native history below show the outcome.");
-    private bool SchedulesPaused => _job is not null && _job.Triggers.Count > 0 && _job.Triggers.All(x => x.State == "Paused");
+    private bool SchedulesPaused => _job?.Summary.SchedulesPaused == true;
     private Task PauseResumeAsync() => ActAsync(async scheduler =>
     {
         var job = _job!;
@@ -99,7 +97,8 @@ public partial class Job : IDisposable
     {
         if (_job is null || _acting) return;
         var job = _job.Summary; var scheduler = Context.SchedulerName;
-        if (!await JS.InvokeAsync<bool>("confirm", $"Delete {job.Group} / {job.Name} and all its triggers from {scheduler}? This cannot be undone.") || scheduler != Context.SchedulerName) return;
+        if (!await JS.ConfirmAsync($"Delete {job.Group} / {job.Name}?", $"This permanently removes the job and all its triggers from {scheduler}. Running jobs will continue.", "Delete job", true)
+            || scheduler != Context.SchedulerName || _lifetime.IsCancellationRequested) return;
         await ActAsync(async selected =>
         {
             if (!await Commands.DeleteJobAsync(selected, job.Group, job.Name, _lifetime.Token)) throw new InvalidOperationException("Job was already removed.");
@@ -116,10 +115,10 @@ public partial class Job : IDisposable
             await command(scheduler);
             if (identity == _identity && scheduler == Context.SchedulerName) { _message = message; await LoadAsync(); }
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { if (identity == _identity) _error = $"Action failed: {ex.Message}"; }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { if (identity == _identity) _error = $"Action failed. {DashboardErrors.Describe(ex)}"; }
         finally { _acting = false; }
     }
     private static string Time(DateTimeOffset? time) => time?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'") ?? "—";
-    public void Dispose() { Updates.Changed -= OnUpdate; Context.Changed -= OnContext; ++_request; _lifetime.Cancel(); _lifetime.Dispose(); }
+    public void Dispose() { ++_request; _lifetime.Cancel(); _lifetime.Dispose(); }
 }

@@ -13,7 +13,7 @@ public interface ISchedulerDashboardUpdates
     event Action<string>? Changed;
     DashboardFreshness GetFreshness(string schedulerName);
 }
-internal sealed class SchedulerDashboardEvents(ILogger<SchedulerDashboardEvents> logger) : ISchedulerDashboardUpdates, IDisposable
+internal sealed class SchedulerDashboardEvents(ILogger<SchedulerDashboardEvents> logger, DashboardJournal journal) : ISchedulerDashboardUpdates, IDisposable
 {
     private readonly ConcurrentDictionary<string, byte> _pending = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DashboardFreshness> _freshness = new(StringComparer.Ordinal);
@@ -23,6 +23,13 @@ internal sealed class SchedulerDashboardEvents(ILogger<SchedulerDashboardEvents>
     public DashboardFreshness GetFreshness(string schedulerName) => _freshness.GetValueOrDefault(schedulerName) ?? new("snapshot", null, "Waiting for scheduler observation.");
     internal void State(string name, string mode, string? message = null)
     {
+        if (!_freshness.TryGetValue(name, out var previous) || previous.Mode != mode)
+            journal.Write(name, DashboardLogCategory.Connection, mode switch
+            {
+                "remote" => "Remote event stream connected",
+                "local" => "Scheduler listener connected",
+                _ => "Periodic refresh enabled"
+            }, level: mode == "snapshot" && message is not null ? LogLevel.Warning : LogLevel.Information);
         _freshness.AddOrUpdate(name, new DashboardFreshness(mode, DateTimeOffset.UtcNow, message), (_, old) => old with { Mode = mode, Message = message, LastUpdatedUtc = DateTimeOffset.UtcNow });
         Notify(name);
     }
@@ -55,7 +62,7 @@ internal sealed class SchedulerDashboardEvents(ILogger<SchedulerDashboardEvents>
     }
     public void Dispose() => drain?.Dispose();
 }
-internal sealed class SchedulerDashboardListenerRegistration(SchedulerDashboardEvents events)
+internal sealed class SchedulerDashboardListenerRegistration(SchedulerDashboardEvents events, DashboardJournal journal)
 {
     private readonly HashSet<IScheduler> _attached = [];
     public void EnsureAttached(IScheduler scheduler)
@@ -66,7 +73,7 @@ internal sealed class SchedulerDashboardListenerRegistration(SchedulerDashboardE
             IListenerManager manager;
             try { manager = scheduler.ListenerManager; }
             catch (NotSupportedException) { return; }
-            var listener = new SchedulerDashboardChangeListener(events);
+            var listener = new SchedulerDashboardChangeListener(events, journal);
             try
             {
                 manager.AddSchedulerListener(listener);
@@ -78,19 +85,47 @@ internal sealed class SchedulerDashboardListenerRegistration(SchedulerDashboardE
         }
     }
 }
-internal sealed class SchedulerDashboardObserver(ISchedulerFactory factory, SchedulerDashboardListenerRegistration listeners,
-    SchedulerDashboardEvents events, IHttpClientFactory clients, IOptions<SchedulerDashboardOptions> options, ILogger<SchedulerDashboardObserver> logger) : BackgroundService
+internal sealed class SchedulerDashboardObserver(RemoteDirectory directory, SchedulerDashboardListenerRegistration listeners,
+    SchedulerDashboardEvents events, IHttpClientFactory clients, IOptions<SchedulerDashboardOptions> options,
+    ILogger<SchedulerDashboardObserver> logger, ISchedulerFactory? factory = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var remotes = options.Value.RemoteClients.Select(pair => ObserveRemote(pair.Key, pair.Value, stoppingToken)).ToArray();
+        var streams = new Dictionary<string, (CancellationTokenSource Stop, Task Task)>(StringComparer.Ordinal);
         try
         {
+            var nextPoll = DateTimeOffset.MinValue;
             while (!stoppingToken.IsCancellationRequested)
             {
                 try
                 {
-                    foreach (var scheduler in await factory.GetAllSchedulers(stoppingToken).ConfigureAwait(false)) listeners.EnsureAttached(scheduler);
+                    if (factory is not null)
+                        foreach (var scheduler in await factory.GetAllSchedulers(stoppingToken).ConfigureAwait(false)) listeners.EnsureAttached(scheduler);
+
+                    var poll = DateTimeOffset.UtcNow >= nextPoll;
+                    foreach (var key in directory.Snapshots())
+                    {
+                        var freshness = events.GetFreshness(key);
+                        if (freshness.LastUpdatedUtc is null || freshness.Mode != "snapshot") events.State(key, "snapshot");
+                        else if (poll) events.Notify(key);
+                    }
+                    if (poll) nextPoll = DateTimeOffset.UtcNow.AddSeconds(10);
+                    var targets = directory.Streams().Concat(options.Value.RemoteClients.Select(x => (Key: x.Key, Name: x.Key, Client: x.Value, Gateway: (string?)null)))
+                        .ToDictionary(t => t.Key, StringComparer.Ordinal);
+                    foreach (var key in streams.Keys.Except(targets.Keys).ToArray())
+                    {
+                        var old = streams[key];
+                        streams.Remove(key);
+                        await old.Stop.CancelAsync().ConfigureAwait(false);
+                        await old.Task.ConfigureAwait(false);
+                        old.Stop.Dispose();
+                    }
+                    foreach (var (key, name, client, gateway) in targets.Values)
+                    {
+                        if (streams.ContainsKey(key)) continue;
+                        var stop = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                        streams[key] = (stop, ObserveRemote(key, name, client, gateway, stop.Token));
+                    }
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
                 catch (Exception ex) { logger.LogWarning("Dashboard scheduler observation failed ({ErrorType}); retrying", ex.GetType().Name); }
@@ -98,19 +133,27 @@ internal sealed class SchedulerDashboardObserver(ISchedulerFactory factory, Sche
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-        finally { await Task.WhenAll(remotes).ConfigureAwait(false); }
+        finally
+        {
+            await Task.WhenAll(streams.Values.Select(s => s.Task)).ConfigureAwait(false);
+            foreach (var stream in streams.Values) stream.Stop.Dispose();
+        }
     }
-    private async Task ObserveRemote(string name, string clientName, CancellationToken ct)
+    private async Task ObserveRemote(string name, string nativeName, string clientName, string? gateway, CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                using var client = clients.CreateClient(clientName);
-                using var request = new HttpRequestMessage(HttpMethod.Get, $"schedulers/{Uri.EscapeDataString(name)}/events");
+                using var client = directory.Api(name) is { } api ? directory.Client(api) : clients.CreateClient(clientName);
+                var path = $"schedulers/{Uri.EscapeDataString(nativeName)}/events";
+                if (gateway is not null) path += "?target=" + Uri.EscapeDataString(gateway);
+                using var request = new HttpRequestMessage(HttpMethod.Get, path);
                 request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
+                if (gateway is not null && (!response.Headers.TryGetValues("Quartz-Target", out var targets)
+                    || !targets.SequenceEqual([gateway]))) throw new NotSupportedException("The API did not acknowledge the selected target.");
                 if (response.Content.Headers.ContentType?.MediaType != "text/event-stream") throw new NotSupportedException("Target does not serve SSE.");
                 events.State(name, "remote"); // Also invalidates after reconnect: native history reconciles events missed in the gap.
                 await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
@@ -119,7 +162,7 @@ internal sealed class SchedulerDashboardObserver(ISchedulerFactory factory, Sche
                 events.State(name, "snapshot", "Remote event stream disconnected; periodic snapshot refresh is active.");
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
-            catch (Exception ex) when (ex is HttpRequestException or NotSupportedException or IOException or OperationCanceledException)
+            catch (Exception ex)
             {
                 events.State(name, "snapshot", "Remote event stream unavailable; periodic snapshot refresh is active.");
                 logger.LogWarning("Dashboard remote event stream for {Scheduler} unavailable ({ErrorType})", name, ex.GetType().Name);
@@ -130,7 +173,7 @@ internal sealed class SchedulerDashboardObserver(ISchedulerFactory factory, Sche
         }
     }
 }
-internal sealed class SchedulerDashboardChangeListener(SchedulerDashboardEvents events) : ISchedulerListener, IJobListener, ITriggerListener
+internal sealed class SchedulerDashboardChangeListener(SchedulerDashboardEvents events, DashboardJournal journal) : ISchedulerListener, IJobListener, ITriggerListener
 {
     public string Name => nameof(SchedulerDashboardChangeListener);
     public ValueTask JobScheduled(IScheduler scheduler, ITrigger trigger, CancellationToken ct) => Notify(scheduler);
@@ -156,13 +199,45 @@ internal sealed class SchedulerDashboardChangeListener(SchedulerDashboardEvents 
     public ValueTask SchedulerShuttingDown(IScheduler scheduler, CancellationToken ct) => Notify(scheduler);
     public ValueTask SchedulerShutdown(IScheduler scheduler, CancellationToken ct) => Notify(scheduler);
     public ValueTask SchedulingDataCleared(IScheduler scheduler, CancellationToken ct) => Notify(scheduler);
-    public ValueTask JobToBeExecuted(IJobExecutionContext context, CancellationToken ct) => Notify(context.Scheduler);
-    public ValueTask JobWasExecuted(IJobExecutionContext context, JobExecutionException? jobException, CancellationToken ct) => Notify(context.Scheduler);
-    public ValueTask JobExecutionVetoed(IJobExecutionContext context, CancellationToken ct) => Notify(context.Scheduler);
+    public ValueTask JobToBeExecuted(IJobExecutionContext context, CancellationToken ct) => Job(context, "Job started");
+    public ValueTask JobWasExecuted(IJobExecutionContext context, JobExecutionException? jobException, CancellationToken ct) =>
+        (context.Result as JobRunReport)?.Result switch
+        {
+            _ when context.CancellationToken.IsCancellationRequested => Job(context, "Job cancelled", LogLevel.Warning),
+            _ when jobException is not null => Job(context, "Job failed", LogLevel.Error),
+            JobRunResult.Failed => Job(context, "Job failed", LogLevel.Error),
+            JobRunResult.Cancelled => Job(context, "Job cancelled", LogLevel.Warning),
+            JobRunResult.Skipped => Job(context, "Job skipped"),
+            _ => Job(context, "Job completed")
+        };
+    public ValueTask JobExecutionVetoed(IJobExecutionContext context, CancellationToken ct) => Job(context, "Job vetoed", LogLevel.Warning);
     public ValueTask TriggerMisfired(ITrigger trigger, IScheduler scheduler, CancellationToken ct) => Notify(scheduler);
     public ValueTask TriggerSkipped(ITrigger trigger, IScheduler scheduler, CancellationToken ct) => Notify(scheduler);
     public ValueTask TriggerRetriesExhausted(ITrigger trigger, IJobExecutionContext context, JobExecutionException jobException, CancellationToken ct) => Notify(context.Scheduler);
     public ValueTask TriggerFired(ITrigger trigger, IJobExecutionContext context, CancellationToken ct) => Notify(context.Scheduler);
     public ValueTask TriggerComplete(ITrigger trigger, IJobExecutionContext context, SchedulerInstruction instruction, CancellationToken ct) => Notify(context.Scheduler);
-    private ValueTask Notify(IScheduler scheduler) { events.Notify(scheduler.SchedulerName); return ValueTask.CompletedTask; }
+    private ValueTask Job(IJobExecutionContext context, string label, LogLevel level = LogLevel.Information)
+    {
+        var key = context.JobDetail.Key;
+        journal.Write(context.Scheduler.SchedulerName, DashboardLogCategory.Execution, label, $"{key.Group} / {key.Name}", level);
+        events.Notify(context.Scheduler.SchedulerName);
+        return ValueTask.CompletedTask;
+    }
+
+    private ValueTask Notify(IScheduler scheduler, [System.Runtime.CompilerServices.CallerMemberName] string action = "")
+    {
+        if (action is not (nameof(TriggerFired) or nameof(TriggerComplete)))
+        {
+            var level = action switch
+            {
+                nameof(SchedulerError) or nameof(TriggerInError) or nameof(TriggersInError) or nameof(TriggerRetriesExhausted) => LogLevel.Error,
+                nameof(TriggerSkipped) or nameof(TriggerMisfired) => LogLevel.Warning,
+                _ => LogLevel.Information
+            };
+            var label = System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(action).Replace('_', ' ');
+            journal.Write(scheduler.SchedulerName, DashboardLogCategory.Scheduler, char.ToUpperInvariant(label[0]) + label[1..], level: level);
+        }
+        events.Notify(scheduler.SchedulerName);
+        return ValueTask.CompletedTask;
+    }
 }

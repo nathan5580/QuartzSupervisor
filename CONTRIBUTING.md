@@ -2,32 +2,66 @@
 
 ## Local workflow
 
-Requires the .NET 10 SDK. Tests use Quartz's in-memory store, a disposable native SQLite store, and authenticated ASP.NET Core test servers. No external database or credentials are needed.
+Use the SDK selected by `global.json`. The browser package test also needs the ASP.NET Core 10 runtime. The test suite uses real schedulers, local authenticated HTTP servers and a disposable SQLite database.
 
 ```sh
 dotnet restore QuartzSupervisor.slnx
-dotnet format QuartzSupervisor.slnx --verify-no-changes
-dotnet build QuartzSupervisor.slnx
-dotnet test QuartzSupervisor.slnx
-dotnet run --project Samples/Embedded/Embedded.csproj --no-launch-profile -- --environment Development --urls http://127.0.0.1:5000
+dotnet format QuartzSupervisor.slnx --verify-no-changes --no-restore
+dotnet build QuartzSupervisor.slnx -c Release --no-restore
+dotnet test QuartzSupervisor.slnx -c Release --no-build
+dotnet run --project Samples/Embedded --no-launch-profile -- --environment Development --urls http://127.0.0.1:5000
 ```
 
-The sample permits anonymous dashboard access only in Development and binds to localhost there. Production access belongs behind the host application's authentication and authorization; do not copy the sample's Development exception into a public deployment.
+Open [the in-memory demo](http://127.0.0.1:5000/quartz-supervisor/). Anonymous control is intended for a local development instance. Production requires authentication. The sample supplies no production sign-in.
 
-## Code conventions
+To test authenticated browser sessions, set `Dashboard__RequireAuthentication=true` and `Dashboard__DemoAuthentication=true` in Development only. Send `POST /demo/session` with an `X-Dashboard-Demo-Role` header of `reader`, `operator` or `administrator` in an isolated browser context. The response sets a signed 30-minute cookie. The browser tests show how to reuse it for the SignalR handshake.
 
-Use the existing two-library boundary: Quartz integration and dashboard UI stay separate, with the embedded host as a sample. Keep file-scoped namespaces, nullable reference types, warnings-as-errors, central package versions, and the existing `Async` suffix on asynchronous APIs. Separate logical stages in multi-step method bodies with blank lines. C# and Razor formatting is checked with `dotnet format QuartzSupervisor.slnx --verify-no-changes`.
+## Verify the packages
 
-This is an embeddable library, not the template’s database-backed API and standalone Web application. Add layers only when a real boundary requires them.
+From the repository root, build Release as above and pack all three libraries to a local feed.
 
-Before changing hosting or UI, exercise default and custom routes, a proxy PathBase, and a host with its own Razor component app. Verify anonymous opt-in, viewer/operator/administrator policies, and server-side read-only enforcement. Use the harmless sample to create a catalog job, run it with parameters, follow completion/cancellation, preview and edit a trigger, apply calendar exclusions, and inspect bulk outcomes. Check desktop/mobile, both themes, keyboard focus, chart/list switching, and reduced motion.
+```sh
+dotnet pack Libraries/QuartzSupervisor.Integration -c Release --no-build -o artifacts/packages
+dotnet pack Libraries/QuartzSupervisor.Dashboard -c Release --no-build -o artifacts/packages
+dotnet pack Libraries/QuartzSupervisor.Quartz3 -c Release --no-build -o artifacts/packages
+```
 
-For packaging changes, pack both libraries and run a clean host referencing the resulting NuGet packages, not project references. Verify CSS, JavaScript, icon, circuit connection, and coexistence with host routes. Keep native-history restart and remote HTTP/SSE scenarios in the behavioral test suite.
+The browser consumer references the packaged UI from this feed with no project reference or host Razor files. For successive rebuilds of the same version use a fresh `NUGET_PACKAGES` location to avoid stale packages. Run the following in a fresh shell. Use Node.js 24 or newer.
 
-## Issues and pull requests
+```sh
+export NUGET_PACKAGES="$(mktemp -d)"
+dotnet publish Tests/Browser/Consumer -c Release -f net11.0 -o artifacts/browser/net11.0
+dotnet publish Tests/Browser/Consumer -c Release -f net10.0 -o artifacts/browser/net10.0
+cd Tests/Browser
+npm ci
+npx playwright install chromium webkit
+npm test
+BROWSER=webkit npm test
+```
 
-For bugs, include the .NET and Quartz versions, hosting/authentication setup, concise reproduction steps, expected versus actual behavior, and relevant sanitized logs or exception text. Never attach credentials, tokens, job data, or production scheduler details. For feature requests, describe the operational need and desired observable behavior.
+CI also builds older service hosts with `-p:Quartz3Version=3.18.1 -p:UsePackagedConnector=true` and `-p:QuartzVersion=4.3.0` in separate artifact directories. The current dashboard remains on Quartz 4.10.1 for those checks.
 
-Keep PRs focused, explain user-visible changes and compatibility impact, and include or update tests for behavior changes. Run restore, build, and tests before submitting; mention any command that could not be run. Update README guidance when setup, compatibility, security, or supported behavior changes. Use Quartz APIs rather than reading storage tables, and preserve host-owned authentication and Quartz configuration.
+## Run several APIs
 
-For suspected vulnerabilities, follow [SECURITY.md](SECURITY.md), not a public issue.
+Start these samples in separate shells. Set the sample tokens with your local secret provider. Use a distinct test-only token for each service. Both loopback hosts intentionally use `DefaultQuartzScheduler`.
+
+| Project | Environment | Command |
+| --- | --- | --- |
+| Connector | `DemoToken`, optional `AllowControl=true` | `dotnet run --project Samples/Quartz3Api --no-launch-profile` |
+| Native API | `DemoToken` | `dotnet run --project Samples/Quartz4Api --no-launch-profile` |
+| Viewer | `Apis__stock__Token` for the connector and `Apis__orders__Token` for the native API | `dotnet run --project Samples/Standalone --no-launch-profile -- --Apis:stock:Url http://127.0.0.1:5203/quartz-api --Apis:orders:Url http://127.0.0.1:5204/quartz-api` |
+
+Open [the directory](http://127.0.0.1:5210/). The viewer starts read-only. Add `--AllowControl true` only for isolated tests. For shared access use the authenticated [extension](README.md).
+
+## Project images
+
+The [SVG mark](Libraries/QuartzSupervisor.Dashboard/wwwroot/quartz-mark.svg) is the source for the [128 px package icon](Libraries/QuartzSupervisor.Dashboard/icon.png) used by all three NuGet packages. The [social preview](docs/images/social-preview.png) and the [interface captures](docs/images) use the embedded sample only. Keep real scheduler names and production logs out of screenshots.
+
+## Project boundaries
+
+- `QuartzSupervisor.Integration` contains discovery, queries, commands and live events. Use public Quartz APIs. Keep the application’s scheduler, job store and migrations under host control.
+- `QuartzSupervisor.Dashboard` contains the ASP.NET Core extension, authorization and Razor UI. Check server-side permissions on every read and write.
+- `QuartzSupervisor.Quartz3` is compiled against the older API and shares a small DTO contract as source. Keep its process independent from the 4.x dashboard host.
+- Keep nullability, warnings as errors, central package versions and the existing asynchronous naming conventions. Include regression tests and update documentation when behavior changes.
+
+Use test schedulers for every mutation. Verify deployment prefixes, authenticated circuits, read-only and partial-outage behavior. Check keyboard navigation, both themes, reduced motion and small screens. In bug reports, provide versions, topology, sanitized reproduction steps and expected results. Keep credentials, job payloads and production names private. Follow [SECURITY.md](SECURITY.md) for private disclosure.

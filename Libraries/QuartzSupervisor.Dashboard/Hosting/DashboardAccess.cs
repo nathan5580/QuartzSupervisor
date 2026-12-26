@@ -48,11 +48,25 @@ internal sealed class DashboardAccess(
     IAuthorizationPolicyProvider policies,
     IHttpContextAccessor http,
     DashboardCircuitIdentity circuit,
-    DashboardMapping mapping) : ISchedulerDashboardAccess
+    DashboardMapping mapping, ISchedulerTargetPolicy targets) : ISchedulerDashboardAccess
 {
     public async ValueTask<string> AuthorizeAsync(string schedulerName, DashboardPermission permission, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        var changed = false;
+        void IdentityChanged(Task<AuthenticationState> _) => Volatile.Write(ref changed, true);
+        authentication.AuthenticationStateChanged += IdentityChanged;
+        try
+        {
+            var actor = await CheckAsync(schedulerName, permission, ct);
+            if (Volatile.Read(ref changed)) throw new UnauthorizedAccessException("Your session changed. Retry with your current account.");
+            return actor;
+        }
+        finally { authentication.AuthenticationStateChanged -= IdentityChanged; }
+    }
+
+    private async ValueTask<string> CheckAsync(string schedulerName, DashboardPermission permission, CancellationToken ct)
+    {
         ClaimsPrincipal user;
         if (circuit.IsCircuit)
             user = (await authentication.GetAuthenticationStateAsync()).User;
@@ -65,7 +79,8 @@ internal sealed class DashboardAccess(
             catch (InvalidOperationException) { user = new ClaimsPrincipal(new ClaimsIdentity()); }
         }
 
-        if (options.ReadOnly && permission != DashboardPermission.View)
+        var mutation = permission is DashboardPermission.Operate or DashboardPermission.Administer;
+        if (mutation && options.ReadOnly)
             throw new UnauthorizedAccessException("This dashboard is read-only.");
         var expiry = circuit.ExpiresUtc ?? http.HttpContext?.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Properties?.ExpiresUtc;
         var tokenExpired = long.TryParse(user.FindFirst("exp")?.Value, out var expirySeconds)
@@ -86,9 +101,17 @@ internal sealed class DashboardAccess(
                 throw new UnauthorizedAccessException("The host dashboard access policy denied this operation.");
         }
 
+        if (endpoint is null) await RequirePolicyAsync(options.AccessPolicy);
         await RequirePolicyAsync(options.ViewPolicy);
-        if (permission != DashboardPermission.View) await RequirePolicyAsync(options.OperatePolicy);
+        if (permission == DashboardPermission.ViewLogs)
+        {
+            if (!options.Logs.Enabled) throw new UnauthorizedAccessException("The dashboard journal is disabled.");
+            await RequirePolicyAsync(options.LogsPolicy);
+        }
+        if (mutation) await RequirePolicyAsync(options.OperatePolicy);
         if (permission == DashboardPermission.Administer) await RequirePolicyAsync(options.AdministerPolicy);
+        if (!await targets.SupportsAsync(schedulerName, permission, ct))
+            throw new UnauthorizedAccessException("This API does not allow that operation.");
         return user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous";
 
         async Task RequirePolicyAsync(string? policy)

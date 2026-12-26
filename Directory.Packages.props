@@ -2,14 +2,21 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
+  <PropertyGroup>
+    <QuartzVersion Condition="'$(QuartzVersion)' == ''">4.10.1</QuartzVersion>
+    <!-- Compile the small connector against the oldest tested contract. Run the default host on the current 3.x release. -->
+    <Quartz3MinimumVersion>3.18.1</Quartz3MinimumVersion>
+    <Quartz3Version Condition="'$(Quartz3Version)' == ''">3.22.15</Quartz3Version>
+  </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Microsoft.AspNetCore.Components.Web" Version="10.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.0" />
-    <PackageVersion Include="Quartz" Version="4.3.0" />
-    <PackageVersion Include="Quartz.AspNetCore" Version="4.3.0" />
-    <PackageVersion Include="Quartz.HttpClient" Version="4.3.0" />
-    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.6" />
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.14" />
+    <PackageVersion Include="Quartz" Version="$(QuartzVersion)" />
+    <PackageVersion Include="Quartz.Extensions.Hosting" Version="$(Quartz3Version)" />
+    <PackageVersion Include="Quartz.AspNetCore" Version="$(QuartzVersion)" />
+    <PackageVersion Include="Quartz.HttpClient" Version="$(QuartzVersion)" />
+    <PackageVersion Include="Microsoft.AspNetCore.App.Internal.Assets" Version="11.0.1" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <PackageVersion Include="Microsoft.AspNetCore.App.Internal.Assets" Version="10.0.16" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.4" />

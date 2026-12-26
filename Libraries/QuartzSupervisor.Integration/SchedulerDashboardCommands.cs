@@ -5,18 +5,31 @@ namespace QuartzSupervisor.Integration;
 internal sealed class SchedulerDashboardCommands(DashboardBackend backend, ISchedulerDashboardAccess access, DashboardAudit audit, SchedulerDashboardEvents events) : ISchedulerDashboardCommands
 {
     internal const string ManualRunTriggerGroup = "QuartzSupervisor.ManualRuns";
-    private async Task<T> Execute<T>(string schedulerName, DashboardPermission permission, string action, string target, CancellationToken ct, Func<IScheduler, Task<T>> operation)
+    private async Task<bool> Execute(string schedulerName, DashboardPermission permission, string action, string target, CancellationToken ct, Func<IScheduler, Task<bool>> operation, DashboardKey? key = null, bool hasParameters = false)
     {
         string actor = "unauthorized";
+        var gate = audit.MutationGate(schedulerName);
         bool entered = false;
         try
         {
             actor = await access.AuthorizeAsync(schedulerName, permission, ct).ConfigureAwait(false);
-            await audit.MutationGate.WaitAsync(ct).ConfigureAwait(false);
+            await gate.WaitAsync(ct).ConfigureAwait(false);
             entered = true;
-            var scheduler = await backend.Resolve(schedulerName, ct).ConfigureAwait(false);
-            var result = await operation(scheduler).ConfigureAwait(false);
-            await audit.Record(actor, schedulerName, action, target, result is not bool b || b, null).ConfigureAwait(false);
+            var destination = await backend.Resolve(schedulerName, ct, permission).ConfigureAwait(false);
+            bool result;
+            if (destination.Bridge is { } bridge)
+            {
+                if (hasParameters) throw new ArgumentException("The Quartz 3 connector accepts runs without parameter overrides.");
+                if (key is not null)
+                {
+                    DashboardBackend.Text(key.Group, "Group");
+                    DashboardBackend.Text(key.Name, "Name");
+                }
+                var name = action == "execution.interrupt-request" ? DashboardBackend.Text(target, "Fire instance id", 512) : key?.Name;
+                result = await bridge.SendAsync(new(action, key?.Group, name), ct).ConfigureAwait(false);
+            }
+            else result = await operation(destination.Native).ConfigureAwait(false);
+            await audit.Record(actor, schedulerName, action, target, result, null).ConfigureAwait(false);
             events.Notify(schedulerName);
             return result;
         }
@@ -25,10 +38,10 @@ internal sealed class SchedulerDashboardCommands(DashboardBackend backend, ISche
             await audit.Record(actor, schedulerName, action, target, false, ex).ConfigureAwait(false);
             throw;
         }
-        finally { if (entered) audit.MutationGate.Release(); }
+        finally { if (entered) gate.Release(); }
     }
-    private Task Execute(string schedulerName, DashboardPermission permission, string action, string target, CancellationToken ct, Func<IScheduler, Task> operation) =>
-        Execute(schedulerName, permission, action, target, ct, async scheduler => { await operation(scheduler).ConfigureAwait(false); return true; });
+    private Task Execute(string schedulerName, DashboardPermission permission, string action, string target, CancellationToken ct, Func<IScheduler, Task> operation, DashboardKey? key = null, bool hasParameters = false) =>
+        Execute(schedulerName, permission, action, target, ct, async scheduler => { await operation(scheduler).ConfigureAwait(false); return true; }, key, hasParameters);
     private static JobKey Job(string group, string name) => new(DashboardBackend.Text(name, "Job name"), DashboardBackend.Text(group, "Job group"));
     private static TriggerKey Trigger(string group, string name) => new(DashboardBackend.Text(name, "Trigger name"), DashboardBackend.Text(group, "Trigger group"));
     public Task StartSchedulerAsync(string schedulerName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "scheduler.start", schedulerName, ct, async s => await s.Start(ct).ConfigureAwait(false));
@@ -44,14 +57,14 @@ internal sealed class SchedulerDashboardCommands(DashboardBackend backend, ISche
                 throw new ArgumentException("A required job parameter is missing.");
             var trigger = TriggerBuilder.Create().WithIdentity($"run-{Guid.NewGuid():N}", ManualRunTriggerGroup).ForJob(key).UsingJobData(data).StartNow().Build();
             await s.ScheduleJob(trigger, new ScheduleJobOptions(), ct).ConfigureAwait(false);
-        });
-    public Task PauseJobAsync(string schedulerName, string jobGroup, string jobName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "job.pause", $"{jobGroup}/{jobName}", ct, async s => await s.PauseJob(Job(jobGroup, jobName), ct).ConfigureAwait(false));
-    public Task ResumeJobAsync(string schedulerName, string jobGroup, string jobName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "job.resume", $"{jobGroup}/{jobName}", ct, async s => await s.ResumeJob(Job(jobGroup, jobName), ct).ConfigureAwait(false));
+        }, new(jobGroup, jobName), parameters?.Count > 0);
+    public Task PauseJobAsync(string schedulerName, string jobGroup, string jobName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "job.pause", $"{jobGroup}/{jobName}", ct, async s => await s.PauseJob(Job(jobGroup, jobName), ct).ConfigureAwait(false), new(jobGroup, jobName));
+    public Task ResumeJobAsync(string schedulerName, string jobGroup, string jobName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "job.resume", $"{jobGroup}/{jobName}", ct, async s => await s.ResumeJob(Job(jobGroup, jobName), ct).ConfigureAwait(false), new(jobGroup, jobName));
     public Task<bool> DeleteJobAsync(string schedulerName, string jobGroup, string jobName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Administer, "job.delete", $"{jobGroup}/{jobName}", ct, async s => await s.DeleteJob(Job(jobGroup, jobName), ct).ConfigureAwait(false));
-    public Task PauseTriggerAsync(string schedulerName, string triggerGroup, string triggerName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "trigger.pause", $"{triggerGroup}/{triggerName}", ct, async s => await s.PauseTrigger(Trigger(triggerGroup, triggerName), ct).ConfigureAwait(false));
-    public Task ResumeTriggerAsync(string schedulerName, string triggerGroup, string triggerName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "trigger.resume", $"{triggerGroup}/{triggerName}", ct, async s => await s.ResumeTrigger(Trigger(triggerGroup, triggerName), ct).ConfigureAwait(false));
+    public Task PauseTriggerAsync(string schedulerName, string triggerGroup, string triggerName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "trigger.pause", $"{triggerGroup}/{triggerName}", ct, async s => await s.PauseTrigger(Trigger(triggerGroup, triggerName), ct).ConfigureAwait(false), new(triggerGroup, triggerName));
+    public Task ResumeTriggerAsync(string schedulerName, string triggerGroup, string triggerName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "trigger.resume", $"{triggerGroup}/{triggerName}", ct, async s => await s.ResumeTrigger(Trigger(triggerGroup, triggerName), ct).ConfigureAwait(false), new(triggerGroup, triggerName));
     public Task<bool> DeleteTriggerAsync(string schedulerName, string triggerGroup, string triggerName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Administer, "trigger.delete", $"{triggerGroup}/{triggerName}", ct, async s => await s.UnscheduleJob(Trigger(triggerGroup, triggerName), ct).ConfigureAwait(false));
-    public Task ResetTriggerAsync(string schedulerName, string group, string name, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "trigger.reset", $"{group}/{name}", ct, async s => await s.ResetTriggerFromErrorState(Trigger(group, name), ct).ConfigureAwait(false));
+    public Task ResetTriggerAsync(string schedulerName, string group, string name, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "trigger.reset", $"{group}/{name}", ct, async s => await s.ResetTriggerFromErrorState(Trigger(group, name), ct).ConfigureAwait(false), new(group, name));
     public Task<bool> InterruptExecutionAsync(string schedulerName, string fireInstanceId, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "execution.interrupt-request", fireInstanceId, ct, async s => await s.InterruptFireInstance(DashboardBackend.Text(fireInstanceId, "Fire instance id", 512), ct).ConfigureAwait(false));
     public Task CreateJobAsync(string schedulerName, JobDefinition definition, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Administer, "job.create", $"{definition.Group}/{definition.Name}", ct, async s =>
     {

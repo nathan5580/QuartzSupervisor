@@ -1,0 +1,69 @@
+@implements IDisposable
+@inject ISchedulerDashboardUpdates Updates
+
+@code {
+    [Parameter, EditorRequired] public string Scheduler { get; set; } = "";
+    [Parameter, EditorRequired] public EventCallback Refresh { get; set; }
+    [Parameter] public bool Enabled { get; set; } = true;
+    [Parameter] public int PollSeconds { get; set; } = 30;
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private PeriodicTimer? _timer;
+    private bool _refreshing, _pending;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            Updates.Changed += Changed;
+            _timer = new PeriodicTimer(TimeSpan.FromSeconds(PollSeconds));
+            _ = PollAsync(_timer, _lifetime.Token);
+        }
+        else if (_timer is not null && _timer.Period.TotalSeconds != PollSeconds)
+            _timer.Period = TimeSpan.FromSeconds(PollSeconds);
+    }
+
+    private async Task PollAsync(PeriodicTimer timer, CancellationToken ct)
+    {
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+                if (!_refreshing) await QueueAsync(Scheduler);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+    }
+
+    private void Changed(string scheduler)
+    {
+        if (scheduler == Scheduler && !_lifetime.IsCancellationRequested)
+            _ = InvokeAsync(() => QueueAsync(scheduler));
+    }
+
+    // One read at a time per circuit. Coalesce bursts but keep changes that arrived during a slow read.
+    private async Task QueueAsync(string scheduler)
+    {
+        if (!Enabled || scheduler.Length == 0 || scheduler != Scheduler || _lifetime.IsCancellationRequested) return;
+        _pending = true;
+        if (_refreshing) return;
+        _refreshing = true;
+        try
+        {
+            while (_pending && Enabled && !_lifetime.IsCancellationRequested)
+            {
+                await Task.Delay(250, _lifetime.Token);
+                _pending = false;
+                if (Enabled && !_lifetime.IsCancellationRequested) await Refresh.InvokeAsync();
+            }
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        finally { _refreshing = false; }
+    }
+
+    public void Dispose()
+    {
+        Updates.Changed -= Changed;
+        _lifetime.Cancel();
+        _timer?.Dispose();
+        _lifetime.Dispose();
+    }
+}

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Quartz;
+using Quartz.Extensibility;
 using QuartzSupervisor.Integration;
 using Xunit;
 
@@ -8,6 +9,27 @@ namespace QuartzSupervisor.Tests;
 public sealed class SchedulerDashboardQueriesTests : IAsyncLifetime
 {
     private const int ItemCount = 52;
+
+    [Fact]
+    public async Task Timeline_keeps_overlapping_runs_and_reports_limited_lookback()
+    {
+        var store = _services.GetRequiredService<IExecutionHistoryStore>();
+        var name = _scheduler.SchedulerName;
+        var now = DateTimeOffset.UtcNow;
+        _services.GetRequiredService<SchedulerDashboardOptions>().MaxTimelineItems = 10;
+        for (var i = 0; i < 201; i++)
+            await store.AddExecution(new(name, "node", "archive", "old", "group", "past",
+                now.AddSeconds(i - 360), TimeSpan.FromSeconds(1), false, null)
+            { EntryId = $"entry-{i}" }, _ct);
+        await store.AddExecution(new(name, "node", "jobs", "long-running", "group", "overlap",
+            now.AddMinutes(-1), TimeSpan.FromSeconds(57), false, null)
+        { EntryId = "crossing" }, _ct);
+
+        var timeline = await _queries.GetTimelineAsync(name, now.AddSeconds(-10), now, "long-running", _ct);
+        Assert.Equal("long-running", Assert.Single(timeline.Executions).JobName);
+        Assert.True(timeline.Truncated);
+        Assert.Contains("latest 200 starts", timeline.Coverage);
+    }
     private readonly CancellationToken _ct = CancellationToken.None;
     private IScheduler _scheduler = null!;
     private ServiceProvider _services = null!;

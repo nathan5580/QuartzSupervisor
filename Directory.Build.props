@@ -1,20 +1,23 @@
 <Project>
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest</AnalysisLevel>
-    <PackageVersion>0.1.0</PackageVersion>
+    <VersionPrefix>0.2.0</VersionPrefix>
+    <PackageVersion>$(VersionPrefix)</PackageVersion>
     <PackageProjectUrl>https://github.com/nathan5580/QuartzSupervisor</PackageProjectUrl>
     <RepositoryUrl>https://github.com/nathan5580/QuartzSupervisor</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
 
+    <Authors>Nathan (n8 studio)</Authors>
+    <PackageIcon>icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="\" />
+    <None Include="$(MSBuildThisFileDirectory)Libraries/QuartzSupervisor.Dashboard/icon.png" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildProjectDirectory)/README.md" Condition="Exists('$(MSBuildProjectDirectory)/README.md')" Pack="true" PackagePath="\" />
     <None Include="$(MSBuildThisFileDirectory)LICENSE" Pack="true" PackagePath="\" />
   </ItemGroup>
 </Project>

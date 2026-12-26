@@ -1,0 +1,136 @@
+@page "/logs"
+@using Microsoft.Extensions.Logging
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject DashboardContext Context
+@inject ISchedulerDashboardQueries Queries
+@inject ISchedulerDashboardUpdates Updates
+@inject IJSRuntime JS
+
+<PageTitle>Logs · @Context.Title</PageTitle>
+<LiveRefresh Scheduler="@Context.SchedulerName" Refresh="ReloadAsync" Enabled="@(!_paused && !_denied)" />
+<main class="page logs" id="main-content" tabindex="-1">
+    <header class="page-heading">
+        <div>
+            <h1>Logs</h1>
+            <p class="page-description">@Context.SchedulerName · @(_paused ? "Paused" : Updates.GetFreshness(Context.SchedulerName).Mode == "snapshot" ? "Polling" : "Live")</p>
+        </div>
+        @if (!_denied)
+        {
+            <div class="toolbar-actions">
+                <button class="button-secondary" aria-pressed="@(_paused ? "true" : "false")" @onclick="ToggleAsync">
+                    <DashboardIcon Name="@(_paused ? "play" : "pause")" />@(_paused ? "Resume feed" : "Pause feed")
+                </button>
+                <button class="button-primary" @onclick="ExportAsync" disabled="@(!Visible.Any())">Export JSON</button>
+            </div>
+        }
+    </header>
+    @if (_notice is not null) { <p class="notice notice-error" role="alert">@_notice</p> }
+    @if (!_denied)
+    {
+        <div class="directory-tools">
+            <div class="search-pill">
+                <DashboardIcon Name="search" />
+                <input type="search" placeholder="Search events or targets" aria-label="Filter logs" maxlength="200" @bind="_query" @bind:event="oninput" />
+            </div>
+            <select class="log-kind" @bind="_category" aria-label="Event type">
+                <option value="">All events</option>
+                @foreach (var value in Enum.GetNames<DashboardLogCategory>()) { <option>@value</option> }
+            </select>
+            <div class="filters" role="group" aria-label="Minimum severity">
+                @foreach (var level in new[] { LogLevel.Trace, LogLevel.Warning, LogLevel.Error })
+                {
+                    <button aria-pressed="@(_minimum == level ? "true" : "false")" @onclick="() => _minimum = level">@(level switch
+                        { LogLevel.Warning => "Warnings +", LogLevel.Error => "Errors", _ => "All levels" })</button>
+                }
+            </div>
+        </div>
+        var rows = Visible.Take(_take + 1).ToArray();
+        @if (rows.Length == 0)
+        {
+            <div class="quiet-empty"><DashboardIcon Name="pulse" />
+                <p role="status">@(_loading ? "Loading events…" : _entries.Count == 0 ? "No events have been recorded yet." : "No events match these filters.")</p>
+            </div>
+        }
+        else
+        {
+            <ol class="log-list" aria-label="Newest events first">
+                @foreach (var row in rows.Take(_take))
+                {
+                    <li @key="row.Id" data-level="@row.Level">
+                        <time datetime="@row.TimestampUtc.ToString("O")" title="@row.TimestampUtc.ToString("O")">@row.TimestampUtc.UtcDateTime.ToString("HH:mm:ss.fff") <small>UTC</small></time>
+                        <span class="log-level"><span class="health-dot"></span>@(row.Level == LogLevel.Information ? "Info" : row.Level)</span>
+                        <span class="log-category">@row.Category</span>
+                        <strong>@row.EventName</strong>
+                        <span class="log-target">@row.Target</span>
+                    </li>
+                }
+            </ol>
+            @if (rows.Length > _take) { <button class="button-secondary show-more" @onclick="() => _take += 50">Show more</button> }
+        }
+        <p class="help-text">Recent events observed by this dashboard.@(Context.Selected?.Api is null ? "" : " Remote completions come from the available execution history.")</p>
+    }
+</main>
+
+@code {
+    private readonly CancellationTokenSource _lifetime = new();
+    private IReadOnlyList<DashboardLogEntry> _entries = [];
+    private bool _paused, _loading = true, _denied;
+    private string? _notice;
+    private string _query = "", _category = "";
+    private LogLevel _minimum;
+    private int _take = 50;
+    private IEnumerable<DashboardLogEntry> Visible => _entries.Where(e => e.Level >= _minimum
+        && (_category.Length == 0 || e.Category.ToString() == _category)
+        && (e.EventName.Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase)
+            || e.Target?.Contains(_query.Trim(), StringComparison.OrdinalIgnoreCase) == true));
+
+    protected override Task OnInitializedAsync() => ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        try
+        {
+            var entries = await Queries.GetLogsAsync(Context.SchedulerName, _lifetime.Token);
+            if (!_paused) _entries = entries;
+            _notice = null;
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (UnauthorizedAccessException)
+        {
+            _entries = [];
+            _notice = "This account cannot view the event log.";
+            _denied = true;
+        }
+        catch (Exception) { _entries = []; _notice = "Cannot load events. Check the connection and retry."; }
+        finally { _loading = false; }
+    }
+
+    private async Task ToggleAsync()
+    {
+        _paused = !_paused;
+        if (!_paused) await ReloadAsync();
+    }
+
+    private async Task ExportAsync()
+    {
+        try
+        {
+            if (!await Context.CanAsync(DashboardPermission.ViewLogs, ct: _lifetime.Token))
+            {
+                _entries = []; _denied = true; _notice = "Access to the log has changed."; return;
+            }
+            var rows = Visible.Select(e => new { e.TimestampUtc, Level = e.Level.ToString(), Category = e.Category.ToString(), e.EventName, e.Target });
+            await JS.InvokeVoidAsync("quartzSupervisorExport", new { Scheduler = Context.SchedulerName, Events = rows });
+        }
+        catch (JSDisconnectedException) { }
+        catch (OperationCanceledException) { }
+        catch (JSException) { _notice = "Unable to download the event log."; }
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

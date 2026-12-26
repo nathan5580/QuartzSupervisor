@@ -1,0 +1,353 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { spawn } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import { chromium, request, webkit } from "playwright";
+
+const repo = fileURLToPath(new URL("../../", import.meta.url));
+const engine = process.env.BROWSER === "webkit" ? webkit : chromium;
+
+const browsers = new WeakMap();
+
+async function start(t, path, env = {}) {
+    const file = resolve(repo, path);
+    const child = spawn("dotnet", [file, "--urls", "http://127.0.0.1:0"], {
+        cwd: dirname(file), stdio: ["ignore", "pipe", "pipe"],
+        env: { ...process.env, Logging__LogLevel__Microsoft: "Warning", "Logging__LogLevel__Microsoft.Hosting.Lifetime": "Information", ...env }
+    });
+    let log = "";
+    child.stderr.on("data", chunk => { log += chunk; });
+    t.after(async () => {
+        await browsers.get(t)?.close();
+        if (child.exitCode === null && !child.signalCode) {
+            const exit = once(child, "exit");
+            child.kill("SIGKILL");
+            await exit;
+        }
+        assert.doesNotMatch(log, /Unhandled exception in circuit/);
+    });
+    return new Promise((ok, fail) => {
+        const deadline = setTimeout(() => fail(new Error("Host startup timed out\n" + log)), 20000);
+        child.once("error", fail);
+        child.once("exit", () => { clearTimeout(deadline); fail(new Error("Host stopped\n" + log)); });
+        child.stdout.on("data", chunk => {
+            log += chunk;
+            const url = /Now listening on: (http:\/\/127\.0\.0\.1:\d+)/.exec(log);
+            if (url) { clearTimeout(deadline); ok(url[1]); }
+        });
+    });
+}
+
+async function open(t, url, options = {}) {
+    const browser = await engine.launch();
+    browsers.set(t, browser);
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, colorScheme: "light", ...options });
+    const errors = [], sockets = [];
+    page.setDefaultTimeout(12000);
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("console", e => { if (e.type() === "error") errors.push(e.text()); });
+    const socket = page.waitForEvent("websocket");
+    page.on("websocket", ws => sockets.push(new URL(ws.url()).pathname));
+    t.after(() => {
+        assert.deepEqual(errors, []);
+        assert.ok(sockets.includes(new URL(url).pathname + "_blazor"));
+    });
+    await page.goto(url);
+    await socket;
+    // The server-rendered markup may precede the interactive circuit.
+    await page.locator('.app-shell[data-interactive="true"]').waitFor();
+    await page.locator("main h1").waitFor();
+    await page.locator(".theme-toggle").click();
+    await page.locator('[data-theme="dark"]').waitFor({ state: "attached" });
+    return page;
+}
+
+for (const tfm of ["net11.0", "net10.0"]) {
+    test("published NuGet API with PathBase, assets and live controls on " + tfm, { timeout: 60000 }, async t => {
+        const server = await start(t, "artifacts/browser/" + tfm + "/Consumer.dll");
+        const url = server + "/acme/admin/schedules/";
+        assert.equal(await (await fetch(server + "/acme/ping")).text(), "pong");
+        const page = await open(t, url);
+        assert.equal(await page.locator("h1").innerText(), "Consumer");
+        assert.ok(await page.locator(".brand-symbol").evaluate(img => img.naturalWidth > 0));
+        await page.locator('.primary-nav a[href*="/jobs"]').click();
+        await page.getByRole("button", { name: "Run sample now" }).click();
+        await page.locator(".notice-success").waitFor();
+        await page.locator('.primary-nav a[href*="/timeline"]').click();
+        await page.locator(".vis-item").first().waitFor();
+        await page.locator(".brand").click();
+        await page.locator(".run-row").first().waitFor();
+        await page.getByRole("button", { name: "Standby", exact: true }).click();
+        await page.locator("#qs-confirm[open]").waitFor();
+        await page.keyboard.press("Escape");
+        await page.getByRole("button", { name: "Standby", exact: true }).click();
+        await page.locator("#qs-confirm [value=accept]").click();
+        await page.getByRole("button", { name: "Start scheduler" }).click();
+        await page.locator('.page-title [data-state="Running"]').waitFor();
+    });
+}
+
+const embedded = "Samples/Embedded/bin/Release/net11.0/Embedded.dll";
+
+test("search, filters, actions, metrics, export and narrow screens", { timeout: 60000 }, async t => {
+    const server = await start(t, embedded, { ASPNETCORE_ENVIRONMENT: "Development" });
+    const page = await open(t, server + "/quartz-supervisor/");
+    await page.keyboard.press("Control+k");
+    await page.locator("#quick-search").fill("heart");
+    await page.locator('.finder-list a[href*="/job?"]').first().waitFor();
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/job\?/);
+    await page.locator('.primary-nav a[href*="/jobs"]').click();
+    await page.locator("#jobs-search").fill("heart");
+    await page.waitForURL(/search=heart/);
+    await page.locator("tbody tr").first().waitFor();
+    assert.equal(await page.locator("tbody tr").count(), 1);
+    await page.locator(".row-toggle").click();
+    await page.locator(".row-popover:popover-open").getByText("Pause", { exact: true }).click();
+    await page.locator("tbody .status-badge[data-state=Paused]").waitFor();
+    await page.locator(".row-toggle").click();
+    await page.locator(".row-popover:popover-open").getByText("Resume", { exact: true }).click();
+    await page.locator(".notice-success").waitFor();
+    await page.locator(".brand").click();
+    await page.getByRole("button", { name: "1h", exact: true }).click();
+    await page.getByRole("button", { name: /p95/ }).click();
+    await page.locator(".stack .latency").first().waitFor({ state: "attached" });
+    await page.locator(".trend-slot").last().click();
+    await page.locator(".vis-timeline").waitFor();
+    await page.locator('.primary-nav a[href*="/logs"]').click();
+    await page.locator(".log-list li").first().waitFor();
+    await page.getByRole("button", { name: "Pause feed" }).click();
+    await page.getByRole("button", { name: "Resume feed" }).waitFor();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export JSON" }).click();
+    const data = JSON.parse(await readFile(await (await download).path(), "utf8"));
+    assert.equal(data.scheduler, "Operations");
+    assert.ok(data.events.length > 0);
+    for (const width of [320, 390, 834]) {
+        await page.setViewportSize({ width, height: 844 });
+        await page.locator(".brand").click();
+        await page.locator(".trend").waitFor();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+});
+
+test("read-only browser never offers writes or a disabled event log", { timeout: 60000 }, async t => {
+    const server = await start(t, embedded, {
+        ASPNETCORE_ENVIRONMENT: "Development", Dashboard__ReadOnly: "true", Dashboard__Logs__Enabled: "false"
+    });
+    const page = await open(t, server + "/quartz-supervisor/", { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+    assert.equal(await page.locator('.primary-nav a[href*="/logs"]').count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Standby" }).count(), 0);
+    await page.locator('.primary-nav a[href*="/jobs"]').click();
+    await page.locator(".record-table tbody tr").first().waitFor();
+    assert.equal(await page.locator(".record-table button[aria-label^=Run]").count(), 0);
+    assert.equal(await page.getByText("Create job").count(), 0);
+});
+
+test("configure, run, cancel and remove an isolated job and its reviewed schedule", { timeout: 90000 }, async t => {
+    const server = await start(t, embedded, { ASPNETCORE_ENVIRONMENT: "Development" });
+    const page = await open(t, server + "/quartz-supervisor/");
+    const button = name => page.getByRole("button", { name, exact: true });
+    const link = name => page.getByRole("link", { name, exact: true });
+    const confirm = () => page.locator("#qs-confirm[open] [value=accept]").click();
+
+    await page.locator(".scheduler-settings").click();
+    await button("Create calendar").click();
+    await page.locator("#calendar-name").fill("closures");
+    await page.locator("#calendar-dates").fill("2035-01-01");
+    await button("Review trigger effects").click();
+    await button("Create calendar").click();
+    await confirm();
+    await page.locator("article h3").getByText("closures").waitFor();
+
+    await link("Jobs").click();
+    await link("Create job").click();
+    await page.locator("#job-type").selectOption("report");
+    await page.locator("#job-name").fill("manual-report");
+    await page.locator("#create-job-DurationSeconds").fill("25");
+    await button("Create job").click();
+    await link("Add trigger").click();
+    assert.equal(await page.locator("#trigger-job-name").inputValue(), "manual-report");
+    await page.locator("#trigger-name").fill("weekdays");
+    await page.locator("#trigger-cron").fill("0 10 8 ? * MON-FRI");
+    await page.locator("#trigger-calendar").selectOption("closures");
+    await button("Preview next 10 and review").click();
+    await page.locator("#trigger-review-heading").waitFor();
+    assert.equal(await page.locator(".fire-time-list li").count(), 10);
+    await button("Create trigger").click();
+    await button("Pause trigger").click();
+    await button("Resume trigger").click();
+    await button("Edit schedule").click();
+    await page.locator("#trigger-priority").fill("7");
+    await button("Preview next 10 and review").click();
+    await button("Save reviewed changes").click();
+    await button("Edit schedule").waitFor();
+
+    await link("Jobs").click();
+    await button("Run manual-report now").click();
+    await page.locator("#run-job-DurationSeconds").fill("20");
+    await button("Run now").click();
+    await page.locator('[aria-labelledby="job-running-heading"] a').first().click();
+    await button("Request cancellation").click();
+    await confirm();
+    await page.locator('main [data-state="Cancelled"]').waitFor();
+
+    await link("Triggers").click();
+    await link("weekdays").first().click();
+    await page.locator("summary").getByText("Destructive actions").click();
+    await button("Delete trigger…").click();
+    await confirm();
+    await page.waitForURL(/\/triggers\?/);
+    await link("Jobs").click();
+    await link("manual-report").first().click();
+    await page.locator("summary").getByText("Destructive actions").click();
+    await button("Delete job…").click();
+    await confirm();
+    await page.waitForURL(/\/jobs\?/);
+    await page.locator(".scheduler-settings").click();
+    await button("Delete calendar").click();
+    await confirm();
+    await page.getByText("No calendars registered.").waitFor();
+});
+
+test("SignalR carries another operator's command to the log and policies guard each browser", { timeout: 60000 }, async t => {
+    const server = await start(t, embedded, {
+        ASPNETCORE_ENVIRONMENT: "Development",
+        Dashboard__RequireAuthentication: "true",
+        Dashboard__DemoAuthentication: "true",
+        Dashboard__AuthenticationSchemes__0: "Demo",
+        Dashboard__LogsPolicy: "Operate"
+    });
+    const url = server + "/quartz-supervisor/";
+    const identity = async role => {
+        const session = await request.newContext();
+        try {
+            const response = await session.post(server + "/demo/session", { headers: { "X-Dashboard-Demo-Role": role } });
+            assert.equal(response.status(), 204);
+            return { storageState: await session.storageState() };
+        } finally { await session.dispose(); }
+    };
+    assert.equal((await fetch(url)).status, 401);
+    const page = await open(t, url, await identity("operator"));
+    await page.getByRole("link", { name: "Logs", exact: true }).click();
+    await page.locator(".log-list").waitFor();
+    await page.locator(".log-kind").selectOption("Command");
+    await page.getByText("No events match these filters.").waitFor();
+    const browser = browsers.get(t);
+    const reader = await browser.newPage(await identity("reader"));
+    await reader.goto(url);
+    await reader.locator('.app-shell[data-interactive="true"] .trend').waitFor();
+    assert.equal(await reader.locator('.primary-nav a[href*="/logs"]').count(), 0);
+    assert.equal(await reader.getByRole("button", { name: "Standby" }).count(), 0);
+    await reader.goto(url + "logs");
+    await reader.getByText("This account cannot view the event log.").waitFor();
+    const worker = await browser.newPage(await identity("operator"));
+    await worker.goto(url + "jobs");
+    await worker.locator('.app-shell[data-interactive="true"] tbody').waitFor();
+    assert.equal(await worker.getByText("Create job").count(), 0);
+    await worker.getByRole("button", { name: "Run heartbeat now" }).click();
+    await worker.locator(".notice-success").waitFor();
+    await page.locator(".log-list li").filter({ hasText: "job.run accepted" }).first().waitFor();
+    assert.equal(await page.evaluate(() => performance.getEntriesByType("navigation").length), 1);
+});
+
+test("standalone viewer isolates credentials and groups Quartz 3 and 4 APIs by alias", { timeout: 60000 }, async t => {
+    const source = process.env.QUARTZ3_SAMPLE || "Samples/Quartz3Api/bin/Release/net11.0/Quartz3Api.dll";
+    const native = process.env.QUARTZ4_SAMPLE || "Samples/Quartz4Api/bin/Release/net11.0/Quartz4Api.dll";
+    const first = await start(t, source, { DemoToken: "sample-alpha-guard", Port: "0", AllowControl: "true" });
+    const second = await start(t, native, { DemoToken: "sample-beta-guard", Port: "0" });
+    assert.equal((await fetch(second + "/quartz-api/schedulers")).status, 401);
+    const server = await start(t, "Samples/Standalone/bin/Release/net11.0/QuartzSupervisor.Standalone.dll", {
+        Port: "0", AllowControl: "true",
+        Apis__alpha__Url: first + "/quartz-api", Apis__alpha__Token: "sample-alpha-guard",
+        Apis__beta__Url: second + "/quartz-api", Apis__beta__Token: "sample-beta-guard", Apis__beta__ReadOnly: "true"
+    });
+    assert.equal((await fetch(server, { headers: { Origin: "https://foreign.invalid" } })).status, 403);
+    const page = await open(t, server + "/quartz-supervisor/");
+    await page.locator('.source-list[aria-busy="false"] .source-link').first().waitFor();
+    const links = page.locator(".source-link");
+    assert.equal(await links.count(), 2);
+    assert.equal(await links.first().innerText(), await links.last().innerText());
+    assert.doesNotMatch(await page.content(), /sample-(alpha|beta)-guard|never-export-this/);
+    // Keep an independent monitoring circuit on the directory during a command.
+    const monitor = await browsers.get(t).newPage();
+    await monitor.goto(server + "/quartz-supervisor/");
+    const directory = monitor.locator('.app-shell[data-interactive="true"] .source-list[aria-busy="false"]');
+    await directory.locator('.status-badge[data-state="Running"]').first().waitFor();
+    assert.equal(await directory.locator('.status-badge[data-state="Standby"]').count(), 0);
+    await links.first().click();
+    await page.locator('.live-label[data-mode="remote"]').waitFor();
+    const standby = page.getByRole("button", { name: "Standby", exact: true });
+    await standby.click();
+    await page.locator('#qs-confirm[open] [value="accept"]').click();
+    await page.locator('.page-title [data-state="Standby"]').waitFor();
+    await directory.locator('.status-badge[data-state="Standby"]').waitFor({ timeout: 10000 });
+    assert.equal(await directory.locator('.status-badge[data-state="Running"]').count(), 1);
+    await monitor.close();
+    await page.locator("#global-scheduler").selectOption("beta/DefaultQuartzScheduler");
+    await page.locator('.page-title [data-state="Running"]').waitFor();
+    await page.locator(".access-mode").waitFor();
+    assert.equal(await standby.count(), 0);
+    await page.locator('.live-label[data-mode="remote"]').waitFor();
+    await page.locator(".poster-job").filter({ hasText: "order-sync" }).waitFor();
+    await page.getByRole("link", { name: "Jobs", exact: true }).click();
+    await page.getByRole("link", { name: "order-sync", exact: true }).first().click();
+    await page.locator('[aria-label="Operational state"] .detail-grid').waitFor();
+    assert.equal(await page.getByRole("button", { name: "Run now", exact: true }).count(), 0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.locator("#global-scheduler").selectOption("");
+    await page.locator('.source-list[aria-busy="false"] .source-link').first().waitFor();
+    assert.equal(await page.locator('.source-row [data-state="Standby"].status-badge').count(), 1);
+    assert.equal(await page.locator('.source-row [data-state="Running"].status-badge').count(), 1);
+});
+
+test("timeline filters, custom UTC dates and narrow list stay in sync with the chart", { timeout: 60000 }, async t => {
+    const server = await start(t, embedded, { ASPNETCORE_ENVIRONMENT: "Development" });
+    const page = await open(t, server + "/quartz-supervisor/", { viewport: { width: 390, height: 844 } });
+    const button = name => page.getByRole("button", { name, exact: true });
+    await page.getByRole("link", { name: "Timeline", exact: true }).click();
+    await page.locator(".timeline-panel .record-table").waitFor();
+    await page.locator("#timeline-search").fill("heartbeat");
+    await page.waitForURL(/q=heartbeat/);
+    await page.waitForFunction(() => {
+        const rows = [...document.querySelectorAll(".timeline-panel tbody tr")];
+        return rows.length && rows.every(r => r.innerText.includes("heartbeat"));
+    });
+    await button("Dates").click();
+    await page.locator("#timeline-from").fill("2026-01-03T08:00");
+    await page.locator("#timeline-to").fill("2026-01-02T08:00");
+    await button("Apply dates").click();
+    await page.getByRole("alert").filter({ hasText: "Choose an end" }).waitFor();
+    await page.locator("#timeline-to").fill("2026-01-03T08:10");
+    await button("Apply dates").click();
+    await page.waitForURL(/from=2026-01-03/);
+    await page.locator(".timeline-window").filter({ hasText: "08:10:00 UTC" }).waitFor();
+    await button("10m").click();
+    await button("Chart").click();
+    await page.locator(".vis-timeline").waitFor();
+    await page.locator(".vis-item").first().waitFor();
+    await button("Follow now").click();
+    await page.waitForURL(/follow=true/);
+    await button("Zoom in").click();
+    await page.waitForURL(/follow=false/);
+    await page.locator("#timeline-zone").selectOption("local");
+    await page.locator(".timeline-window").filter({ hasText: "local" }).waitFor();
+    for (let i = 0; i < 3; i++) {
+        await button("List").click();
+        await page.locator(".timeline-panel .record-table").waitFor();
+        await button("Chart").click();
+        await page.locator(".vis-timeline").waitFor();
+        await page.locator(".vis-item").first().waitFor();
+        assert.equal(await page.locator(".vis-timeline").count(), 1);
+    }
+    await button("List").click();
+    await page.locator(".timeline-panel .record-table").waitFor();
+    for (const width of [320, 390, 720]) {
+        await page.setViewportSize({ width, height: 844 });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+});

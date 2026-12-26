@@ -1,16 +1,12 @@
 @page "/triggers"
 <PageTitle>Triggers · @Context.Title</PageTitle>
-<main class="page" id="main-content" tabindex="-1">
-    <header class="page-heading"><div><h1>Triggers</h1><p class="page-description">A trigger schedules when its job runs; the job defines the work. View next fire times and operational state on @Context.SchedulerName.</p></div>
-        @if (_admin) { <a class="button-primary" href="@Context.Url("trigger", query: new Dictionary<string, string?> { ["create"] = "true" })">Create trigger</a> }
+<LiveRefresh Scheduler="@Context.SchedulerName" Refresh="LoadAsync" Enabled="@(!_acting)" />
+<main class="page records" id="main-content" tabindex="-1">
+    <header class="page-heading"><div><h1>Triggers</h1><p class="page-description">@Context.SchedulerName</p></div>
+        @if (_admin) { <a class="button-primary" href="@Context.Url("trigger", query: new Dictionary<string, string?> { ["create"] = "true" })"><DashboardIcon Name="plus" />Create trigger</a> }
     </header>
-    <form class="toolbar" @onsubmit="SearchTriggers" @onsubmit:preventDefault="true">
-        <div class="form-field"><label for="triggers-search">Search</label><input id="triggers-search" type="search" @bind="_search" placeholder="Trigger name" /></div>
-        <div class="form-field"><label for="triggers-group">Group</label><input id="triggers-group" @bind="_group" placeholder="All groups" /></div>
-        <div class="form-field"><label for="triggers-state">State</label><select id="triggers-state" @bind="_state"><option value="">All states</option>@foreach (var state in new[] { "Normal", "Executing", "Paused", "Blocked", "Awaiting", "Error", "Complete", "None" }) { <option>@state</option> }</select></div>
-        <button class="button-secondary" type="submit">Apply filters</button><a class="button-quiet" href="@Context.Url("triggers")">Clear</a>
-    </form>
-    @if (_loading) { <p role="status" class="text-muted">Refreshing triggers…</p> }
+    <RecordFilters Page="triggers" Search="@Search" Group="@Group" State="@State" />
+    @if (_loading && _page.Items.Count == 0) { <p role="status" class="text-muted">Refreshing triggers…</p> }
     @if (_error is not null) { <p class="notice notice-error" role="alert">@_error <button class="button-quiet" @onclick="LoadAsync">Retry</button></p> }
     @if (_message is not null) { <p class="notice notice-success" role="status">@_message</p> }
     @if (_selected.Count > 0)
@@ -26,9 +22,9 @@
     }
     @if (_outcomes.Any(x => !x.Succeeded)) { <div class="notice notice-error" role="alert"><strong>Some triggers were not changed</strong><ul>@foreach (var result in _outcomes.Where(x => !x.Succeeded)) { <li>@result.Group / @result.Name: @result.Error</li> }</ul><p>Successful actions were retained. Retry only the remaining selection.</p></div> }
     <section class="table-panel" aria-label="Registered triggers" aria-busy="@((_loading || _acting) ? "true" : "false")">
-        <div class="table-scroll" tabindex="0" role="region" aria-label="Trigger table"><table class="record-table" role="table">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Trigger table"><table class="record-table">
             <caption class="sr-only">Triggers for @Context.SchedulerName. Times shown in UTC.</caption>
-            <thead><tr>@if (_operate || _admin) { <th scope="col"><label class="checkbox-target"><input type="checkbox" aria-label="Select up to 100 saved triggers on this page" checked="@(_selected.Count > 0 && _selected.Count == Math.Min(100, _page.Items.Count(x => !x.IsManualRun)))" @onchange="SelectAll" /></label></th> }<th scope="col">Trigger</th><th scope="col">Job</th><th scope="col">State</th><th scope="col">Next fire</th><th scope="col">Previous fire</th><th scope="col">Actions</th></tr></thead>
+            <thead><tr>@if (_operate || _admin) { <th scope="col"><label class="checkbox-target"><input type="checkbox" aria-label="Select up to 100 saved triggers on this page" checked="@(_selected.Count > 0 && _selected.Count == Math.Min(100, _page.Items.Count(x => !x.IsManualRun)))" @onchange="SelectAll" /></label></th> }<th scope="col">Trigger</th><th scope="col">Job</th><th scope="col">State</th><th scope="col">Next fire</th><th scope="col">Previous fire</th><th scope="col" class="record-actions">Actions</th></tr></thead>
             <tbody>@foreach (var trigger in _page.Items)
             {
                 <tr @key="(trigger.Group, trigger.Name)">
@@ -41,14 +37,17 @@
                         @if (trigger.IsManualRun) { <span class="text-muted">Temporary one-shot</span> }
                         else
                         {
-                            @if (_operate && trigger.State is "Normal" or "Executing" or "Blocked" or "Paused") { <button class="button-secondary" disabled="@_acting" @onclick='() => BulkAsync(trigger.State == "Paused" ? "resume" : "pause", trigger)'>@(trigger.State == "Paused" ? "Resume" : "Pause")</button> }
-                            <details class="action-menu"><summary>More<span class="sr-only"> actions for @trigger.Name</span></summary><div class="row-actions"><a class="button-quiet" href="@EntityUrl("trigger", trigger.Group, trigger.Name)">@(trigger.State == "Error" ? "Inspect / reset error" : "Details / edit")</a>@if (_admin) { <button class="button-danger" disabled="@_acting" @onclick='() => BulkAsync("delete", trigger)'>Delete…</button> }</div></details>
+                            @if (_operate && trigger.State is "Normal" or "Executing" or "Blocked" or "Paused") { <button class="button-secondary" disabled="@_acting" @onclick='() => BulkAsync(trigger.State == "Paused" ? "resume" : "pause", trigger)'><DashboardIcon Name="@(trigger.State == "Paused" ? "play" : "pause")" />@(trigger.State == "Paused" ? "Resume" : "Pause")</button> }
+                            <RowMenu Label="@($"More actions for {trigger.Name}")"><a class="button-quiet" href="@EntityUrl("trigger", trigger.Group, trigger.Name)">@(trigger.State == "Error" && _operate ? "Inspect error" : "Details")</a>@if (_admin) { <button class="button-danger" disabled="@_acting" @onclick='() => BulkAsync("delete", trigger)'>Delete…</button> }</RowMenu>
                         }
                     </div></td>
                 </tr>
             }</tbody>
         </table></div>
         @if (!_loading && _page.Items.Count == 0) { <div class="empty-state"><h2>No triggers found</h2><p>Adjust the filters, select a scheduler, or add a schedule to a job.</p></div> }
-        <nav class="pager" aria-label="Trigger pages"><span>Page @(_page.Skip / Math.Max(1, _page.PageSize) + 1)</span><div class="pager-actions">@if (_page.Skip > 0) { <a class="button-secondary" href="@PageUrl(Math.Max(0, _page.Skip - _page.PageSize))">Previous</a> }@if (_page.HasMore) { <a class="button-secondary" href="@PageUrl(_page.Skip + _page.PageSize)">Next</a> }</div></nav>
+        @if (_page.Skip > 0 || _page.HasMore)
+        {
+            <nav class="pager" aria-label="Trigger pages"><span>Page @(_page.Skip / Math.Max(1, _page.PageSize) + 1)</span><div class="pager-actions">@if (_page.Skip > 0) { <a class="button-secondary" href="@PageUrl(Math.Max(0, _page.Skip - _page.PageSize))">Previous</a> }@if (_page.HasMore) { <a class="button-secondary" href="@PageUrl(_page.Skip + _page.PageSize)">Next</a> }</div></nav>
+        }
     </section>
 </main>

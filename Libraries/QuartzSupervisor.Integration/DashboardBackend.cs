@@ -11,25 +11,47 @@ using Quartz.Impl.Calendar;
 
 namespace QuartzSupervisor.Integration;
 
-internal sealed class DashboardBackend(ISchedulerFactory factory, ISchedulerDashboardAccess access, IServiceProvider services,
-    SchedulerDashboardListenerRegistration listeners, IOptions<SchedulerDashboardOptions> options)
+internal sealed record DashboardTarget(IScheduler? Scheduler, Quartz3Client? Bridge)
 {
+    internal IScheduler Native => Scheduler ?? throw new NotSupportedException("Configuration changes require a native Quartz 4 API.");
+}
+
+internal sealed class DashboardBackend(ISchedulerDashboardAccess access, IServiceProvider services, RemoteDirectory directory, RemoteConnections connections,
+    SchedulerDashboardListenerRegistration listeners, ISchedulerDashboardUpdates updates, IOptions<SchedulerDashboardOptions> options, ISchedulerFactory? factory = null)
+{
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Quartz3Client> _bridges = new(StringComparer.Ordinal);
     internal SchedulerDashboardOptions Options => options.Value;
-    internal async Task<IScheduler> Scheduler(string name, DashboardPermission permission, CancellationToken ct)
+    internal async Task<DashboardTarget> Scheduler(string name, DashboardPermission permission, CancellationToken ct)
     {
         await access.AuthorizeAsync(name, permission, ct).ConfigureAwait(false);
-        return await Resolve(name, ct).ConfigureAwait(false);
+        return await Resolve(name, ct, permission).ConfigureAwait(false);
     }
-    internal async Task<IScheduler> Resolve(string name, CancellationToken ct)
+    internal async Task<IReadOnlyCollection<IScheduler>> LocalAsync(CancellationToken ct)
+    {
+        if (factory is not null) return await factory.GetAllSchedulers(ct).ConfigureAwait(false);
+        return Options.RemoteClients.Keys.Select(services.GetRequiredKeyedService<IScheduler>).ToArray();
+    }
+    internal async Task<DashboardTarget> Resolve(string name, CancellationToken ct, DashboardPermission permission = DashboardPermission.View)
     {
         ct.ThrowIfCancellationRequested();
-        var scheduler = (await factory.GetAllSchedulers(ct).ConfigureAwait(false)).FirstOrDefault(x => x.SchedulerName == name)
+        if (directory.Api(name) is { } api)
+        {
+            var target = await directory.RequireAsync(api, name, ct).ConfigureAwait(false);
+            if (permission != DashboardPermission.View && (target.ReadOnly || target.IsBridge && permission == DashboardPermission.Administer))
+                throw new UnauthorizedAccessException("This API does not allow that operation.");
+            return target.IsBridge
+                ? new(null, _bridges.GetOrAdd(name, _ => new Quartz3Client(directory, api, target, Options, updates)))
+                : new(connections.Scheduler(api, name), null);
+        }
+        var scheduler = (await LocalAsync(ct).ConfigureAwait(false)).FirstOrDefault(x => x.SchedulerName == name)
             ?? throw new KeyNotFoundException($"No registered scheduler named '{name}'.");
         listeners.EnsureAttached(scheduler);
-        return scheduler;
+        return new(scheduler, null);
     }
-    internal IExecutionHistoryStore? History(string name) => services.GetKeyedService<IExecutionHistoryStore>(name)
-        ?? (Options.RemoteClients.ContainsKey(name) ? null : services.GetService<IExecutionHistoryStore>());
+    internal bool IsRemote(string key) => directory.Api(key) is not null || Options.RemoteClients.ContainsKey(key);
+    internal string NativeName(string key) => directory.Api(key) is not null ? key[(key.LastIndexOf('/') + 1)..] : key;
+    internal IExecutionHistoryStore? History(string key) => directory.Api(key) is { } api ? connections.History(api, key)
+        : services.GetKeyedService<IExecutionHistoryStore>(key) ?? (IsRemote(key) ? null : services.GetService<IExecutionHistoryStore>());
     internal DashboardJobType? Catalog(IJobDetail job) => Options.JobTypes.FirstOrDefault(x =>
         string.Equals(TypeIdentity(x.TypeName), TypeIdentity(job.JobType.FullName), StringComparison.Ordinal));
     private static string TypeIdentity(string name) => string.Join(',', name.Split(',').Take(2).Select(part => part.Trim()));
@@ -193,15 +215,19 @@ internal sealed class DashboardBackend(ISchedulerFactory factory, ISchedulerDash
         throw new ArgumentException("This calendar family cannot be edited.");
     }
     internal static string Identity(params string[] parts) => string.Join('.', parts.Select(p => Convert.ToBase64String(Encoding.UTF8.GetBytes(p)).TrimEnd('=').Replace('+', '-').Replace('/', '_')));
-    internal DashboardExecution Execution(ExecutionHistoryEntry entry) => new(
-        Identity(entry.SchedulerName, entry.SchedulerInstanceId, entry.EntryId ?? $"{entry.JobGroup}/{entry.JobName}/{entry.TriggerGroup}/{entry.TriggerName}/{entry.FiredAtUtc:O}", entry.RetryAttempt.ToString(CultureInfo.InvariantCulture)),
-        entry.SchedulerName, entry.JobName, entry.JobGroup, entry.FiredAtUtc, entry.FiredAtUtc + entry.Duration, !entry.Succeeded)
+    internal static string ResultLabel(JobRunResult result) => result == JobRunResult.Succeeded ? "Completed" : result.ToString();
+    internal DashboardExecution Execution(string schedulerName, ExecutionHistoryEntry entry) => new(
+        Identity(schedulerName, entry.SchedulerInstanceId, entry.EntryId ?? $"{entry.JobGroup}/{entry.JobName}/{entry.TriggerGroup}/{entry.TriggerName}/{entry.FiredAtUtc:O}", entry.RetryAttempt.ToString(CultureInfo.InvariantCulture)),
+        schedulerName, entry.JobName, entry.JobGroup, entry.FiredAtUtc, entry.FiredAtUtc + entry.Duration, entry.EffectiveResult == JobRunResult.Failed)
     {
         TriggerGroup = entry.TriggerGroup,
         TriggerName = entry.TriggerName,
         InstanceId = entry.SchedulerInstanceId,
         EntryId = entry.EntryId,
-        IsManualRun = entry.TriggerGroup == SchedulerDashboardCommands.ManualRunTriggerGroup,
+        Status = ResultLabel(entry.EffectiveResult),
+        FireInstanceId = entry.FireInstanceId,
+        ScheduledUtc = entry.DueTimeUtc,
+        IsManualRun = entry.Manual || entry.TriggerGroup == SchedulerDashboardCommands.ManualRunTriggerGroup,
         ErrorMessage = Diagnostic(entry.ExceptionMessage, 4096),
         Log = Diagnostic(entry.Log, 32768)
     };
@@ -224,22 +250,43 @@ internal sealed class DashboardBackend(ISchedulerFactory factory, ISchedulerDash
         var redacted = redact(value);
         return redacted is null ? null : redacted[..Math.Min(max, redacted.Length)];
     }
+    internal static JobSummary SummarizeJob(JobSummary job, IReadOnlyList<TriggerSummary> triggers, int running, DashboardExecution? last) =>
+        job with
+        {
+            RunningCount = running,
+            SchedulesPaused = triggers.Count > 0 && triggers.All(t => t.State == "Paused"),
+            TriggerCount = triggers.Count,
+            State = running > 0 ? "Running" : triggers.Count == 0 ? "Unscheduled"
+                : triggers.Any(t => t.State == "Error") ? "Error"
+                : triggers.All(t => t.State == "Paused") ? "Paused"
+                : triggers.All(t => t.State == "Complete") ? "Complete"
+                : triggers.Any(t => t.State == "Blocked") ? "Blocked" : "Normal",
+            NextFireTimeUtc = triggers.Where(t => t.State is "Normal" or "Executing" or "Blocked").Select(t => t.NextFireTimeUtc).Min(),
+            LastCompletedUtc = last?.CompletedUtc,
+            LastResult = last?.Status,
+            LastRunFailed = last?.IsError
+        };
     internal static TriggerSummary Summary(TriggerHeader t) => new(t.Key.Group, t.Key.Name, t.JobKey.Group, t.JobKey.Name, t.State.ToString(), t.NextFireTimeUtc, t.PreviousFireTimeUtc)
     { IsManualRun = t.Key.Group == SchedulerDashboardCommands.ManualRunTriggerGroup };
     internal static bool Matches(string? filter, params string[] parts) => string.IsNullOrWhiteSpace(filter) || parts.Any(x => x.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase));
 }
 
-internal sealed class DashboardAudit(ILogger<DashboardAudit> logger, IOptions<SchedulerDashboardOptions> options)
+internal sealed class DashboardAudit(ILogger<DashboardAudit> logger, IOptions<SchedulerDashboardOptions> options, DashboardJournal journal)
 {
     private readonly Queue<DashboardAuditEntry> _entries = new();
     // Serializes revision checks and writes made through this dashboard process; external Quartz writers are not transactional participants.
-    internal SemaphoreSlim MutationGate { get; } = new(1, 1);
+    // Bounded stripes avoid retaining arbitrary scheduler names. Most unrelated APIs can write independently.
+    private readonly SemaphoreSlim[] _gates = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+    internal SemaphoreSlim MutationGate(string name) => _gates[(uint)StringComparer.Ordinal.GetHashCode(name) % _gates.Length];
     internal IReadOnlyList<DashboardAuditEntry> Read(string scheduler) { lock (_entries) return _entries.Where(e => e.SchedulerName == scheduler).Reverse().ToArray(); }
     internal async Task Record(string actor, string scheduler, string action, string target, bool succeeded, Exception? error)
     {
         static string Bounded(string text) => new(text.Take(512).Where(c => !char.IsControl(c)).ToArray());
         var entry = new DashboardAuditEntry(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, Bounded(actor), Bounded(scheduler), action, Bounded(target), succeeded, error?.GetType().Name);
-        lock (_entries) { _entries.Enqueue(entry); while (_entries.Count > 500) _entries.Dequeue(); }
+        lock (_entries) { _entries.Enqueue(entry); while (_entries.Count > options.Value.AuditCapacity) _entries.Dequeue(); }
+        if (error is not UnauthorizedAccessException)
+            journal.Write(scheduler, DashboardLogCategory.Command, action + (succeeded ? " accepted" : " rejected"),
+                entry.Target, succeeded ? LogLevel.Information : LogLevel.Warning);
         logger.LogInformation("Dashboard audit {Actor} {Scheduler} {Action} {Target} {Succeeded} {ErrorType}", entry.Actor, entry.SchedulerName, action, entry.Target, succeeded, entry.Error);
         if (options.Value.AuditSink is { } sink)
         {

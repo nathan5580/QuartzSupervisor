@@ -1,6 +1,6 @@
 namespace QuartzSupervisor.Integration;
 
-public enum DashboardPermission { View, Operate, Administer }
+public enum DashboardPermission { View, Operate, Administer, ViewLogs }
 
 public interface ISchedulerDashboardAccess
 {
@@ -9,10 +9,13 @@ public interface ISchedulerDashboardAccess
 
 public sealed class SchedulerDashboardOptions
 {
+    public DashboardLogOptions Logs { get; set; } = new();
+    public int AuditCapacity { get; set; } = 500;
     public int PageSize { get; set; } = 50;
     public int MaxTimelineItems { get; set; } = 1000;
     public List<DashboardJobType> JobTypes { get; set; } = [];
     public Func<string, string?>? RedactDiagnostic { get; set; }
+    public List<QuartzApi> Apis { get; } = [];
     public Dictionary<string, string> RemoteClients { get; set; } = new(StringComparer.Ordinal);
     public Func<DashboardAuditEntry, CancellationToken, ValueTask>? AuditSink { get; set; }
 }
@@ -65,6 +68,8 @@ public sealed class ExecutionFilter
     public string? InstanceId { get; set; }
     public bool FailedOnly { get; set; }
     public int Skip { get; set; }
+    /// <summary>Optional page size, bounded by the configured timeline limit.</summary>
+    public int? Take { get; set; }
     public string? TriggerName { get; set; }
     public string? TriggerGroup { get; set; }
 }
@@ -93,6 +98,7 @@ public sealed record BulkResult(string Group, string Name, bool Succeeded, strin
 public sealed record DashboardFreshness(string Mode, DateTimeOffset? LastUpdatedUtc, string? Message);
 public sealed record DashboardExecution(string Id, string SchedulerName, string JobName, string JobGroup, DateTimeOffset StartedUtc, DateTimeOffset? CompletedUtc, bool IsError)
 {
+    public string Status { get; init; } = CompletedUtc is null ? "Running" : IsError ? "Failed" : "Completed";
     public bool IsManualRun { get; init; }
     public string TriggerName { get; init; } = "";
     public string TriggerGroup { get; init; } = "";

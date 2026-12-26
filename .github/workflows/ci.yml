@@ -14,6 +14,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
+          global-json-file: global.json
           dotnet-version: 10.0.x
       - run: dotnet restore QuartzSupervisor.slnx
       - run: dotnet format QuartzSupervisor.slnx --verify-no-changes --no-restore
@@ -21,3 +22,29 @@ jobs:
       - run: dotnet test QuartzSupervisor.slnx --configuration Release --no-build
       - run: dotnet pack Libraries/QuartzSupervisor.Integration/QuartzSupervisor.Integration.csproj --configuration Release --no-build --no-restore --output ./artifacts/packages
       - run: dotnet pack Libraries/QuartzSupervisor.Dashboard/QuartzSupervisor.Dashboard.csproj --configuration Release --no-build --no-restore --output ./artifacts/packages
+      - run: dotnet pack Libraries/QuartzSupervisor.Quartz3/QuartzSupervisor.Quartz3.csproj --configuration Release --no-build --no-restore --output ./artifacts/packages
+      - name: Check packaged icons, guides and license
+        run: |
+          for package in artifacts/packages/*.nupkg; do
+            unzip -p "$package" '*.nuspec' | grep -q '<icon>icon.png</icon>'
+            unzip -p "$package" icon.png | cmp - Libraries/QuartzSupervisor.Dashboard/icon.png
+            unzip -p "$package" README.md | grep -q '^# Quartz Supervisor'
+            unzip -p "$package" LICENSE | cmp - LICENSE
+          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: dotnet publish Tests/Browser/Consumer -c Release -f net11.0 -o artifacts/browser/net11.0
+      - run: dotnet publish Tests/Browser/Consumer -c Release -f net10.0 -o artifacts/browser/net10.0
+      - run: npm ci && npx playwright install --with-deps chromium webkit
+        working-directory: Tests/Browser
+      - run: npm test && BROWSER=webkit npm test
+        working-directory: Tests/Browser
+      - run: dotnet build Samples/Quartz3Api -c Release -p:Quartz3Version=3.18.1 -p:UsePackagedConnector=true --artifacts-path artifacts/compat
+      - run: dotnet build Samples/Quartz4Api -c Release -p:QuartzVersion=4.3.0 --artifacts-path artifacts/compat
+      - name: Exercise older Quartz service contracts
+        working-directory: Tests/Browser
+        env:
+          QUARTZ3_SAMPLE: artifacts/compat/bin/Quartz3Api/release/Quartz3Api.dll
+          QUARTZ4_SAMPLE: artifacts/compat/bin/Quartz4Api/release/Quartz4Api.dll
+        run: node --test --test-name-pattern=standalone dashboard.test.mjs

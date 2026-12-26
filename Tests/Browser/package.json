@@ -1,0 +1,11 @@
+{
+  "name": "quartz-supervisor-browser-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 dashboard.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.60.0"
+  }
+}

@@ -1,18 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
     <PackageId>QuartzSupervisor</PackageId>
-    <PackageIcon>icon.png</PackageIcon>
     <AssemblyName>QuartzSupervisor</AssemblyName>
-    <Description>Embedded Quartz.NET scheduler dashboard for ASP.NET Core applications, with job and trigger management, scheduler controls, and live execution events.</Description>
-    <PackageTags>quartz;quartznet;dashboard;scheduler;monitoring;aspnetcore;blazor</PackageTags>
+    <Description>Embed a live Quartz.NET dashboard in ASP.NET Core. Manage jobs across one or more APIs, inspect execution charts and control access with host policies.</Description>
+    <PackageTags>quartz;quartznet;dashboard;scheduler;monitoring;aspnetcore;blazor;signalr</PackageTags>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="QuartzSupervisor.Tests" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- An API without host .razor files does not pull in the Blazor runtime automatically. -->
+    <PackageReference Include="Microsoft.AspNetCore.App.Internal.Assets" PrivateAssets="none" />
     <ProjectReference Include="../QuartzSupervisor.Integration/QuartzSupervisor.Integration.csproj" />
-    <None Include="icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 </Project>

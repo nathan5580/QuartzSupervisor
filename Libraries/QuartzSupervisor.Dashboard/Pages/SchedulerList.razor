@@ -1,0 +1,196 @@
+@implements IDisposable
+@inject DashboardContext Context
+@inject ISchedulerDashboardQueries Queries
+@inject ISchedulerDashboardUpdates Updates
+
+<main class="page directory" id="main-content" tabindex="-1">
+    <header class="page-heading">
+        <div>
+            <h1>Schedulers</h1>
+            <p class="page-description">@Summary</p>
+        </div>
+        <button class="button-secondary" disabled="@_busy" @onclick="() => LoadAsync(true)"><DashboardIcon Name="refresh" />Refresh</button>
+    </header>
+    <div class="directory-tools">
+        <div class="search-pill">
+            <DashboardIcon Name="search" />
+            <input aria-label="Filter schedulers" placeholder="Search API or scheduler" type="search" @bind="_search" @bind:event="oninput" />
+        </div>
+        <div class="filters" role="group" aria-label="Scheduler status">
+            @foreach (var value in new[] { "All", "Running", "Standby", "Unavailable" })
+            {
+                <button aria-pressed="@(_status == value ? "true" : "false")" @onclick="() => _status = value">@value</button>
+            }
+        </div>
+    </div>
+    @if (_notice is not null) { <p class="notice notice-error" role="alert">@_notice</p> }
+    <div class="source-list" aria-busy="@(_busy ? "true" : "false")">
+        @foreach (var row in Visible)
+        {
+            var next = row.Overview?.UpcomingTriggers.FirstOrDefault();
+            var scheduler = row.Scheduler;
+            <article class="source-row" @key="scheduler.Name">
+                <div class="source-count" data-state="@row.Status">
+                    @if (row.Overview is not null)
+                    {
+                        <strong>@row.Overview.JobCount</strong><small>@(row.Overview.JobCount == 1 ? "job" : "jobs")</small>
+                    }
+                    else { <DashboardIcon Name="@(row.Error is null ? "server" : "error")" /> }
+                </div>
+                <div class="row-title">
+                    @if (!scheduler.IsEndpoint && row.Error is null)
+                    {
+                        <a class="source-link" href="@Context.Url("", scheduler.Name)">@scheduler.NativeName</a>
+                    }
+                    else { <strong>@(scheduler.IsEndpoint ? scheduler.Api : scheduler.NativeName)</strong> }
+                    <small>@(scheduler.Api ?? "Local")@(scheduler.GatewayTarget is { } gateway ? " / " + gateway : "")@(scheduler.IsBridge ? " · Quartz 3" : "")@(scheduler.ReadOnly ? " · Read-only" : "")</small>
+                </div>
+                <span class="status-badge" data-state="@row.Status"><span class="health-dot"></span>@row.Status</span>
+                @if (row.Error is not null)
+                {
+                    <span class="source-error">@row.Error</span>
+                }
+                else if (row.Overview is not null)
+                {
+                    <div class="source-running"><strong>@row.Running</strong> running</div>
+                    <div class="row-time">
+                        <strong>@(row.Status == "Running" && next is not null ? next.NextFireTimeUtc?.UtcDateTime.ToString("HH:mm:ss 'UTC'") : "—")</strong>
+                        <small>@(row.Status == "Running" ? next?.JobName ?? "No next run" : "Scheduling paused")</small>
+                    </div>
+                    <DashboardIcon Name="next" />
+                }
+                else { <span role="status">Loading…</span> }
+            </article>
+        }
+        @if (!_busy && !Visible.Any())
+        {
+            <p class="quiet-empty">@(Context.Schedulers.Count == 0 ? "No schedulers are available to this account." : "No schedulers match these filters.")</p>
+        }
+    </div>
+</main>
+
+@code {
+    private sealed record SourceRow(SchedulerSummary Scheduler, DashboardOverview? Overview, int Running, string? Error)
+    {
+        public string Status => Scheduler.Status == "Empty" ? "Empty" : Error is not null ? "Unavailable" : Overview?.Scheduler.Status ?? Scheduler.Status;
+    }
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private SourceRow[] _rows = [];
+    private readonly HashSet<string> _changed = new(StringComparer.Ordinal);
+    private bool _busy = true, _reading;
+    private string _search = "", _status = "All";
+    private string? _notice;
+    private string Summary
+    {
+        get
+        {
+            var count = _rows.Count(r => !r.Scheduler.IsEndpoint);
+            var active = _rows.Count(r => r.Status == "Running");
+            var unavailable = _rows.Count(r => r.Status == "Unavailable");
+            return $"{active} of {count} running" + (unavailable > 0 ? $" · {unavailable} unavailable" : "");
+        }
+    }
+    private IEnumerable<SourceRow> Visible => _rows.Where(r => (_status == "All" || r.Status == _status)
+        && r.Scheduler.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    protected override void OnInitialized() =>
+        _rows = Context.Schedulers.Select(s => new SourceRow(s, null, 0, s.Issue)).ToArray();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        Updates.Changed += Changed;
+        _ = PollAsync();
+        await LoadAsync(false);
+        StateHasChanged();
+    }
+
+    private void Changed(string name)
+    {
+        if (!_lifetime.IsCancellationRequested)
+            _ = InvokeAsync(() => { if (_rows.Any(r => r.Scheduler.Name == name)) _changed.Add(name); });
+    }
+
+    private async Task LoadAsync(bool discover, HashSet<string>? changes = null)
+    {
+        if (_reading) return;
+        _reading = true;
+        _busy = changes is null;
+        var ct = _lifetime.Token;
+        try
+        {
+            if (discover)
+            {
+                Context.UpdateSchedulers(await Queries.RefreshSchedulersAsync(ct));
+                var previous = _rows.ToDictionary(r => r.Scheduler.Name, StringComparer.Ordinal);
+                _rows = Context.Schedulers.Select(s => s.Issue is null && previous.TryGetValue(s.Name, out var existing)
+                    ? existing with { Scheduler = s } : new SourceRow(s, null, 0, s.Issue)).ToArray();
+            }
+
+            var sources = _rows.Select(r => r.Scheduler).ToArray();
+            var updatedAt = Environment.TickCount64 - 200;
+            var indexes = Enumerable.Range(0, sources.Length).Where(i => changes is null || changes.Contains(sources[i].Name));
+            await Parallel.ForEachAsync(indexes,
+                new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct }, async (index, token) =>
+            {
+                var scheduler = sources[index];
+                if (scheduler.Issue is not null) return;
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(6));
+                SourceRow result;
+                try
+                {
+                    var overview = await Queries.GetOverviewAsync(scheduler.Name, timeout.Token);
+                    var running = await Queries.GetRunningAsync(scheduler.Name, timeout.Token);
+                    result = new(scheduler, overview, running.Count, null);
+                }
+                catch (Exception) when (!token.IsCancellationRequested)
+                {
+                    result = new(scheduler, null, 0, "Could not read this scheduler. Check access and refresh.");
+                }
+                // Make ready targets usable even if another API is still waiting for its timeout.
+                await InvokeAsync(() =>
+                {
+                    if (ct.IsCancellationRequested) return;
+                    _rows[index] = result;
+                    if (Environment.TickCount64 - updatedAt < 150) return;
+                    updatedAt = Environment.TickCount64;
+                    StateHasChanged();
+                });
+            });
+            _notice = null;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception) { _rows = []; _notice = "Could not refresh the scheduler list."; }
+        finally { _busy = _reading = false; }
+    }
+
+    private async Task PollAsync()
+    {
+        var nextDiscovery = DateTimeOffset.UtcNow.AddSeconds(30);
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_lifetime.Token))
+            {
+                if (_reading) continue;
+                var discover = DateTimeOffset.UtcNow >= nextDiscovery;
+                if (!discover && _changed.Count == 0) continue;
+                var changes = discover ? null : new HashSet<string>(_changed, StringComparer.Ordinal);
+                _changed.Clear();
+                if (discover) nextDiscovery = DateTimeOffset.UtcNow.AddSeconds(30);
+                await LoadAsync(discover, changes);
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+    }
+
+    public void Dispose()
+    {
+        Updates.Changed -= Changed;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

@@ -9,3 +9,7 @@
 *.nupkg
 *.snupkg
 .DS_Store
+
+**/node_modules/
+/artifacts/browser/
+/artifacts/compat/

@@ -1,0 +1,133 @@
+@using System.Globalization
+@implements IDisposable
+@inject DashboardContext Context
+@inject ISchedulerDashboardQueries Queries
+
+@if (_series is { } chart)
+{
+    var max = _duration ? Math.Max(1d, chart.Buckets.Max(b => b.P95 ?? 0)) : Math.Max(1, chart.Buckets.Max(b => b.Count));
+    <section class="trend" aria-label="Execution trends" aria-busy="@(_loading ? "true" : "false")">
+        <div class="trend-heading">
+            <div class="metrics" role="group" aria-label="Chart metric">
+                <button aria-pressed="@Pressed(!_duration)" @onclick="() => _duration = false">
+                    <strong>@chart.Total@(_partial ? "+" : "")</strong> runs
+                </button>
+                <button aria-pressed="@Pressed(_duration)" @onclick="() => _duration = true" title="@(chart.UsesBucketPeak ? "Highest bucket p95 in this window" : "95th percentile of completed run durations")">
+                    <strong>@Duration(chart.P95)</strong> @(chart.UsesBucketPeak ? "peak p95" : "p95")
+                </button>
+            </div>
+            <div class="trend-legend">
+                @if (_duration) { <span class="latency">p95 duration</span> }
+                else
+                {
+                    <span class="succeeded">@chart.Completed completed</span>
+                    <span class="unsuccessful">@chart.Failed failed</span>
+                    @if (chart.Other > 0) { <span class="other-results">@chart.Other cancelled or skipped</span> }
+                    <span class="in-flight">@chart.Running running</span>
+                }
+            </div>
+            <div class="filters" role="group" aria-label="Chart period">
+                @foreach (var (value, label) in _periods)
+                {
+                    <button aria-pressed="@Pressed(value == _minutes)" @onclick="() => ChangePeriod(value)">@label</button>
+                }
+            </div>
+        </div>
+        <div class="trend-plot" role="group" aria-label="@(_duration ? "p95 duration by start time" : "Runs by start time and outcome")">
+            @for (int i = 0; i < chart.Buckets.Length; i++)
+            {
+                var bucket = chart.Buckets[i];
+                var text = $"{Clock(bucket.Start)} – {Clock(bucket.End)} UTC · {bucket.Completed} completed · {bucket.Failed} failed · {bucket.Running} running · p95 {Duration(bucket.P95)}";
+                if (bucket.Other > 0) text += $" · {bucket.Other} cancelled or skipped";
+                var position = i < chart.Buckets.Length / 3 ? "start" : i >= chart.Buckets.Length * 2 / 3 ? "end" : "center";
+                <a class="trend-slot" href="@Timeline(bucket)" tabindex="@(bucket.Count == 0 ? "-1" : null)" aria-label="@($"Open timeline for {text}")"
+                   data-position="@position">
+                    <span class="stack">
+                        @if (_duration)
+                        {
+                            <span class="latency" style="@Height(bucket.P95 ?? 0, max)"></span>
+                        }
+                        else
+                        {
+                            <span class="succeeded" style="@Height(bucket.Completed, max)"></span>
+                            <span class="unsuccessful" style="@Height(bucket.Failed, max)"></span>
+                            @if (bucket.Other > 0) { <span class="other-results" style="@Height(bucket.Other, max)"></span> }
+                            <span class="in-flight" style="@Height(bucket.Running, max)"></span>
+                        }
+                    </span>
+                    <span aria-hidden="true" class="chart-tip">@text</span>
+                </a>
+            }
+        </div>
+        <div class="trend-axis"><span>@Clock(chart.Start)</span><span>@Clock(chart.Start.AddMinutes(_loadedMinutes / 2d))</span><span>@Clock(chart.End) UTC</span></div>
+        @if (_partial || _unavailable)
+        {
+            <p class="help-text" role="status">@(_unavailable ? "History unavailable. Only current runs are shown." : "Showing the most recent runs within the host’s history limit.")</p>
+        }
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Scheduler { get; set; } = "";
+    [Parameter] public DateTimeOffset Captured { get; set; }
+    [Parameter] public DashboardHistory? Recent { get; set; }
+    [Parameter] public IReadOnlyList<DashboardExecution> Running { get; set; } = [];
+    private static readonly (int Minutes, string Label)[] _periods = [(5, "5m"), (60, "1h"), (1440, "24h")];
+    private readonly CancellationTokenSource _lifetime = new();
+    private ActivitySeries? _series;
+    private int _minutes = 5, _request, _loadedMinutes;
+    private bool _duration, _partial, _unavailable, _loading;
+    private DateTimeOffset _loadedCapture;
+    private Task ChangePeriod(int minutes) { _minutes = minutes; return LoadAsync(); }
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        if (!_loading && _loadedCapture == Captured && _loadedMinutes == _minutes) return;
+        var request = ++_request;
+        var minutes = _minutes;
+        var now = Captured;
+        var since = now.AddMinutes(-minutes);
+        var history = Recent;
+        Quartz.ExecutionStatistics? statistics = null;
+        _loading = true;
+        try
+        {
+            // Most windows already fit in the overview page. Only fetch more for busy schedulers.
+            if (history?.Page.HasMore == true && history.Page.Items.All(x => x.StartedUtc >= since))
+            {
+                var width = TimeSpan.FromMinutes(minutes switch { 5 => 1, 60 => 2, _ => 30 });
+                statistics = await Queries.GetStatisticsAsync(Scheduler, since, now, width, _lifetime.Token);
+                if (request != _request) return;
+                if (statistics is null || statistics.BucketSize != width)
+                {
+                    statistics = null;
+                    history = await Queries.GetHistoryAsync(Scheduler, new() { FromUtc = since, ToUtc = now, Take = 1000 }, _lifetime.Token);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return; }
+        catch (Exception) { history = null; }
+        if (_lifetime.IsCancellationRequested || request != _request) return;
+        _loadedMinutes = minutes;
+        _loadedCapture = now;
+        _partial = statistics?.Truncated ?? (history?.Page.HasMore == true && history.Page.Items.All(x => x.StartedUtc >= since));
+        _unavailable = history?.Available != true;
+        _series = statistics is null ? ActivitySeries.Build(now, minutes, history?.Page.Items ?? [], Running)
+            : ActivitySeries.FromStatistics(now, minutes, statistics, Running);
+        _loading = false;
+    }
+
+    private static string Pressed(bool value) => value ? "true" : "false";
+    private string Clock(DateTimeOffset value) => value.UtcDateTime.ToString(_loadedMinutes == 5 ? "HH:mm:ss" : "HH:mm", CultureInfo.InvariantCulture);
+    private string Timeline(ActivityBucket bucket) => Context.Url("timeline", Scheduler, new Dictionary<string, string?>
+        { ["from"] = bucket.Start.ToString("O"), ["to"] = bucket.End.ToString("O") });
+    private static string Height(double value, double max) =>
+        FormattableString.Invariant($"height:{100 * value / max:0.###}%;min-height:{(value > 0 ? 2 : 0)}px");
+    private static string Duration(double? ms) => ms switch
+    {
+        null => "—", < 1000 => $"{ms:0}ms", < 60000 => $"{ms / 1000:0.#}s", < 3600000 => $"{ms / 60000:0.#}m", _ => $"{ms / 3600000:0.#}h"
+    };
+
+    public void Dispose() { _lifetime.Cancel(); _lifetime.Dispose(); }
+}

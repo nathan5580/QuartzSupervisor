@@ -1,0 +1,73 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject DashboardContext Context
+
+<form class="record-filters" role="search" @onsubmit="Apply" @onsubmit:preventDefault>
+    <div class="search-pill">
+        <DashboardIcon Name="search" />
+        <input id="@($"{Page}-search")" type="search" maxlength="200" aria-label="@($"Search {Page}")"
+               placeholder="@($"Search {Page}")" @bind="_search" @bind:event="oninput" @bind:after="DelayAsync" />
+    </div>
+    <input id="@($"{Page}-group")" maxlength="200" aria-label="Group" placeholder="All groups"
+           @bind="_group" @bind:event="oninput" @bind:after="DelayAsync" />
+    <select id="@($"{Page}-state")" aria-label="State" @bind="_state" @bind:after="Apply">
+        <option value="">All states</option>
+        @foreach (var state in Page == "jobs" ? _jobStates : _triggerStates) { <option>@state</option> }
+    </select>
+    @if (_search.Length + _group.Length + _state.Length > 0)
+    {
+        <button type="button" class="button-quiet" @onclick="Clear"><DashboardIcon Name="close" />Clear</button>
+    }
+    <button class="sr-only" type="submit" tabindex="-1">Apply filters</button>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public string Page { get; set; } = "";
+    [Parameter] public string? Search { get; set; }
+    [Parameter] public string? Group { get; set; }
+    [Parameter] public string? State { get; set; }
+    private static readonly string[] _jobStates = ["Normal", "Paused", "Running", "Error", "Unscheduled", "Complete", "Blocked"];
+    private static readonly string[] _triggerStates = ["Normal", "Executing", "Paused", "Blocked", "Awaiting", "Error", "Complete", "None"];
+    private string _search = "", _group = "", _state = "";
+    private string? _lastUri;
+    private CancellationTokenSource? _pending;
+
+    protected override void OnParametersSet()
+    {
+        if (_lastUri == Navigation.Uri) return;
+        _pending?.Cancel();
+        _lastUri = Navigation.Uri;
+        _search = Search ?? "";
+        _group = Group ?? "";
+        _state = State ?? "";
+    }
+
+    private async Task DelayAsync()
+    {
+        _pending?.Cancel();
+        using var request = new CancellationTokenSource();
+        _pending = request;
+        try
+        {
+            await Task.Delay(300, request.Token);
+            if (!request.IsCancellationRequested && _lastUri == Navigation.Uri) Apply();
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        finally { if (_pending == request) _pending = null; }
+    }
+
+    private void Apply()
+    {
+        _pending?.Cancel();
+        var url = Context.Url(Page, query: new Dictionary<string, string?>
+        {
+            ["search"] = string.IsNullOrWhiteSpace(_search) ? null : _search,
+            ["group"] = string.IsNullOrWhiteSpace(_group) ? null : _group,
+            ["state"] = string.IsNullOrEmpty(_state) ? null : _state
+        });
+        if (Navigation.ToAbsoluteUri(url).AbsoluteUri != Navigation.Uri) Navigation.NavigateTo(url, replace: true);
+    }
+
+    private void Clear() { _search = _group = _state = ""; Apply(); }
+    public void Dispose() => _pending?.Cancel();
+}

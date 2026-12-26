@@ -1,14 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>QuartzSupervisor.Integration</PackageId>
-    <Description>Quartz.NET dashboard query services for .NET hosts.</Description>
+    <Description>Queries, controls, event subscriptions and configurable logging for local and HTTP-connected Quartz.NET schedulers.</Description>
     <PackageTags>quartz;quartznet;monitoring;aspnetcore</PackageTags>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <Using Include="System.Net.Http.Json" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <Compile Include="../QuartzSupervisor.Quartz3/BridgeContract.cs" Link="BridgeContract.cs" />
     <PackageReference Include="Quartz" />
     <PackageReference Include="Quartz.HttpClient" />
   </ItemGroup>

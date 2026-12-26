@@ -5,7 +5,17 @@ using Quartz;
 
 namespace QuartzSupervisor.Integration;
 
-public sealed record SchedulerSummary(string Name, string Status);
+public sealed record SchedulerSummary(string Name, string Status)
+{
+    public string? Api { get; init; }
+    public string NativeName => Api is null ? Name : Name[(Name.LastIndexOf('/') + 1)..];
+    public string? GatewayTarget { get; init; }
+    public string? Issue { get; init; }
+    public bool ReadOnly { get; init; }
+    public bool IsBridge { get; init; }
+    public bool SupportsEvents { get; init; } = true;
+    public bool IsEndpoint => Api is not null && NativeName.Length == 0;
+}
 public sealed record JobSummary(string Group, string Name, string? Description, bool Durable, bool RequestsRecovery)
 {
     public string State { get; init; } = "Unscheduled";
@@ -13,6 +23,8 @@ public sealed record JobSummary(string Group, string Name, string? Description, 
     public DateTimeOffset? NextFireTimeUtc { get; init; }
     public DateTimeOffset? LastCompletedUtc { get; init; }
     public bool? LastRunFailed { get; init; }
+    public string? LastResult { get; init; }
+    public bool SchedulesPaused { get; init; }
     public int TriggerCount { get; init; }
 }
 public sealed record TriggerSummary(string Group, string Name, string JobGroup, string JobName, string State, DateTimeOffset? NextFireTimeUtc, DateTimeOffset? PreviousFireTimeUtc)
@@ -21,12 +33,16 @@ public sealed record TriggerSummary(string Group, string Name, string JobGroup, 
     public string? ScheduleDescription { get; init; }
 }
 public sealed record DashboardOverview(SchedulerSummary Scheduler, int JobCount, int TriggerCount, IReadOnlyList<TriggerSummary> UpcomingTriggers);
+public sealed record DashboardMatch(string Scheduler, string Kind, string Group, string Name);
 public sealed record DashboardPage<T>(IReadOnlyList<T> Items, bool HasMore, int Skip, int PageSize);
 
 public interface ISchedulerDashboardQueries
 {
     Task<DashboardOverview> GetOverviewAsync(string schedulerName, CancellationToken ct);
     Task<IReadOnlyList<SchedulerSummary>> GetSchedulersAsync(CancellationToken ct);
+    Task<IReadOnlyList<SchedulerSummary>> RefreshSchedulersAsync(CancellationToken ct) => GetSchedulersAsync(ct);
+    Task<IReadOnlyList<DashboardMatch>> SearchAsync(string schedulerName, string search, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<DashboardMatch>>([]);
     Task<DashboardPage<JobSummary>> GetJobsAsync(string schedulerName, string? nameFilter, int skip, CancellationToken ct, string? groupFilter = null, string? stateFilter = null);
     Task<DashboardPage<TriggerSummary>> GetTriggersAsync(string schedulerName, string? nameFilter, int skip, CancellationToken ct, string? groupFilter = null, string? stateFilter = null);
     Task<JobDetails?> GetJobAsync(string schedulerName, string group, string name, CancellationToken ct);
@@ -34,11 +50,15 @@ public interface ISchedulerDashboardQueries
     Task<SchedulerDetails> GetSchedulerDetailsAsync(string schedulerName, CancellationToken ct);
     Task<IReadOnlyList<DashboardExecution>> GetRunningAsync(string schedulerName, CancellationToken ct);
     Task<DashboardHistory> GetHistoryAsync(string schedulerName, ExecutionFilter filter, CancellationToken ct);
+    Task<ExecutionStatistics?> GetStatisticsAsync(string schedulerName, DateTimeOffset from, DateTimeOffset to, TimeSpan bucketSize, CancellationToken ct) =>
+        Task.FromResult<ExecutionStatistics?>(null);
     Task<DashboardExecution?> GetExecutionAsync(string schedulerName, string id, CancellationToken ct);
     Task<DashboardTimeline> GetTimelineAsync(string schedulerName, DateTimeOffset fromUtc, DateTimeOffset toUtc, string? filter, CancellationToken ct);
     Task<IReadOnlyList<DateTimeOffset>> PreviewTriggerAsync(string schedulerName, TriggerDefinition definition, CancellationToken ct);
     Task<IReadOnlyList<CalendarDetails>> GetCalendarsAsync(string schedulerName, CancellationToken ct);
     Task<IReadOnlyList<TriggerSummary>> PreviewCalendarAsync(string schedulerName, CalendarDefinition definition, CancellationToken ct);
+    Task<IReadOnlyList<DashboardLogEntry>> GetLogsAsync(string schedulerName, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<DashboardLogEntry>>([]);
     Task<IReadOnlyList<DashboardAuditEntry>> GetAuditAsync(string schedulerName, CancellationToken ct);
     Task<IReadOnlyList<DashboardJobType>> GetJobTypesAsync(string schedulerName, CancellationToken ct);
 }
@@ -66,16 +86,25 @@ public static class SchedulerDashboardServiceCollectionExtensions
 {
     public static IServiceCollection AddQuartzSupervisorIntegration(this IServiceCollection services, Action<SchedulerDashboardOptions>? configure = null)
     {
-        services.AddOptions<SchedulerDashboardOptions>().Validate(o => o.PageSize is > 0 and <= 200 && o.MaxTimelineItems is > 0 and <= 10000, "Invalid dashboard bounds.");
+        services.AddOptions<SchedulerDashboardOptions>().Validate(o => o.PageSize is > 0 and <= 200 && o.MaxTimelineItems is > 0 and <= 10000, "Invalid dashboard bounds.")
+            .Validate(o => o.Logs.Capacity is > 0 and <= 100000 && o.AuditCapacity is > 0 and <= 100000
+                && o.Logs.Retention > TimeSpan.Zero && Enum.IsDefined(o.Logs.MinimumLevel), "Invalid dashboard log configuration.")
+            .Validate(o => o.Apis.Select(api => api.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == o.Apis.Count,
+                "Dashboard API names must be distinct.")
+            .ValidateOnStart();
         if (configure is not null) services.Configure(configure);
         services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<SchedulerDashboardOptions>>().Value);
         services.AddLogging();
         services.AddHttpClient();
         services.AddQuartzExecutionHistory();
+        services.TryAddSingleton<RemoteDirectory>();
+        services.TryAddSingleton<ISchedulerTargetPolicy>(sp => sp.GetRequiredService<RemoteDirectory>());
+        services.TryAddScoped<RemoteConnections>();
         services.TryAddSingleton<SchedulerDashboardEvents>();
         services.TryAddSingleton<ISchedulerDashboardUpdates>(sp => sp.GetRequiredService<SchedulerDashboardEvents>());
         services.TryAddSingleton<SchedulerDashboardListenerRegistration>();
         services.AddHostedService<SchedulerDashboardObserver>();
+        services.TryAddSingleton<DashboardJournal>();
         services.TryAddSingleton<DashboardAudit>();
         services.TryAddScoped<ISchedulerDashboardAccess, TrustedDashboardAccess>();
         services.TryAddScoped<DashboardBackend>();

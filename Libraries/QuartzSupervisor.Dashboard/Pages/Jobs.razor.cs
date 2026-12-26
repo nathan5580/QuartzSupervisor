@@ -9,7 +9,6 @@ public partial class Jobs : IDisposable
 {
     [Inject] public ISchedulerDashboardQueries Queries { get; set; } = default!;
     [Inject] public ISchedulerDashboardCommands Commands { get; set; } = default!;
-    [Inject] public ISchedulerDashboardUpdates Updates { get; set; } = default!;
     [Inject] public DashboardContext Context { get; set; } = default!;
     [Inject] public NavigationManager Navigation { get; set; } = default!;
     [Inject] public IJSRuntime JS { get; set; } = default!;
@@ -22,27 +21,15 @@ public partial class Jobs : IDisposable
     private DashboardPage<JobSummary> _page = new([], false, 0, 50);
     private readonly HashSet<DashboardKey> _selected = [];
     private IReadOnlyList<BulkResult> _outcomes = [];
-    private string _search = "", _group = "", _state = "", _scheduler = "";
+    private string _scheduler = "";
     private string? _error, _message;
     private bool _loading, _acting, _operate, _admin;
     private int _request;
 
-    protected override void OnInitialized()
-    {
-        Updates.Changed += OnUpdate;
-        Context.Changed += OnContext;
-    }
     protected override async Task OnParametersSetAsync()
     {
-        _search = Search ?? ""; _group = Group ?? ""; _state = State ?? "";
         _selected.Clear(); _outcomes = [];
         await LoadAsync();
-    }
-    private void OnContext() => OnUpdate(Context.SchedulerName);
-    private void OnUpdate(string scheduler)
-    {
-        if (scheduler != Context.SchedulerName || _acting || _lifetime.IsCancellationRequested) return;
-        _ = InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
     }
     private async Task LoadAsync()
     {
@@ -64,13 +51,18 @@ public partial class Jobs : IDisposable
             _operate = operate; _admin = admin; _page = page;
             _selected.IntersectWith(page.Items.Select(x => new DashboardKey(x.Group, x.Name)));
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { if (request == _request) _error = $"Jobs could not be refreshed: {ex.Message}"; }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (request != _request) return;
+            _error = $"Jobs unavailable. {DashboardErrors.Describe(ex)}";
+            _operate = _admin = false;
+            _page = new([], false, 0, 50); _selected.Clear();
+        }
         finally { if (request == _request) _loading = false; }
     }
     private string PageUrl(int skip) => Context.Url("jobs", query: new Dictionary<string, string?>
-    { ["search"] = _search, ["group"] = _group, ["state"] = _state, ["skip"] = skip.ToString() });
-    private void SearchJobs() => Navigation.NavigateTo(PageUrl(0));
+    { ["search"] = Search, ["group"] = Group, ["state"] = State, ["skip"] = skip.ToString() });
     private string JobUrl(JobSummary job, bool run = false) => Context.Url("job", query: new Dictionary<string, string?>
     { ["group"] = job.Group, ["name"] = job.Name, ["run"] = run ? "true" : null });
     private void Select(JobSummary job, ChangeEventArgs e)
@@ -104,7 +96,12 @@ public partial class Jobs : IDisposable
         var keys = single is null ? _selected.ToArray() : [new DashboardKey(single.Group, single.Name)];
         var scheduler = _scheduler;
         if (keys.Length == 0) return;
-        if (action == "delete" && !await JS.InvokeAsync<bool>("confirm", $"Delete {keys.Length} job(s) and all their triggers from {scheduler}? This cannot be undone.")) return;
+        if (action == "delete")
+        {
+            var selection = keys.Length == 1 ? $"{keys[0].Group} / {keys[0].Name}" : $"{keys.Length} jobs";
+            if (!await JS.ConfirmAsync($"Delete {selection}?", $"Scheduler {scheduler}. This permanently removes the selected jobs and their triggers.", "Delete", true)) return;
+        }
+        if (_lifetime.IsCancellationRequested) return;
         if (scheduler != Context.SchedulerName) return;
         await ActAsync(async () =>
         {
@@ -121,14 +118,14 @@ public partial class Jobs : IDisposable
         _acting = true; _error = _message = null;
         var scheduler = _scheduler;
         try { await action(); if (scheduler == Context.SchedulerName) await LoadAsync(); }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { if (scheduler == Context.SchedulerName) _error = $"Action failed: {ex.Message}"; }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { if (scheduler == Context.SchedulerName) _error = $"Action failed. {DashboardErrors.Describe(ex)}"; }
         finally { _acting = false; }
     }
-    private static string Time(DateTimeOffset? time) => time?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'") ?? "—";
+    private static string Time(DateTimeOffset? time) => time?.UtcDateTime.ToString(
+        time.Value.UtcDateTime.Date == DateTime.UtcNow.Date ? "HH:mm:ss 'UTC'" : "yyyy-MM-dd HH:mm:ss 'UTC'") ?? "—";
     public void Dispose()
     {
-        Updates.Changed -= OnUpdate; Context.Changed -= OnContext;
         ++_request; _lifetime.Cancel(); _lifetime.Dispose();
     }
 }

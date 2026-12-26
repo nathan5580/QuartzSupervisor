@@ -1,11 +1,12 @@
 @page "/trigger"
 <PageTitle>@(Create ? "Create trigger" : Name ?? "Trigger") · @Context.Title</PageTitle>
+<LiveRefresh Scheduler="@Context.SchedulerName" Refresh="LoadAsync" Enabled="@(!_acting && !_editing && !Create)" />
 <main class="page" id="main-content" tabindex="-1">
     <nav class="breadcrumb" aria-label="Breadcrumb"><a href="@Context.Url("triggers")">Triggers</a><span aria-hidden="true"> / </span><span>@(Create ? "Create trigger" : Name ?? "Details")</span></nav>
     <header class="page-heading"><div><h1>@(Create ? "Create trigger" : Name ?? "Trigger details")</h1><p class="page-description">@(Create ? "Build and preview a native Quartz schedule." : $"{Group ?? "DEFAULT"} · {Context.SchedulerName}")</p></div>
         @if (_trigger is not null && !_editing && _admin && _trigger.Editable) { <button class="button-primary" @onclick="BeginEdit" disabled="@_acting">Edit schedule</button> }
     </header>
-    @if (_loading) { <p class="text-muted" role="status">Refreshing trigger…</p> }
+    @if (_loading && _trigger is null && !_editing) { <p class="text-muted" role="status">Refreshing trigger…</p> }
     @if (_error is not null) { <p class="notice notice-error" role="alert">@_error <button class="button-quiet" @onclick="LoadAsync">Refresh</button></p> }
     @if (_message is not null) { <p class="notice notice-success" role="status">@_message</p> }
     @if (Create && !_admin && !_loading) { <p class="notice">Creating triggers requires administrator permission.</p> }
@@ -40,17 +41,17 @@
                     <div class="form-field"><label for="trigger-kind">Schedule type</label><select id="trigger-kind" @bind="_draft.Kind" @bind:after="KindChanged"><option value="Once">Once</option><option value="Simple">Simple interval</option><option value="Cron">Cron</option></select></div>
                     @if (_draft.Kind == "Cron")
                     {
-                        <div class="form-field"><label for="trigger-cron">Quartz cron expression</label><input id="trigger-cron" class="mono" @bind="_draft.CronExpression" required maxlength="200" aria-describedby="cron-help" /><span id="cron-help" class="help-text">Includes seconds. Example: 0 0 9 ? * MON-FRI runs weekdays at 09:00 in the selected zone.</span></div>
+                        <div class="form-field"><label for="trigger-cron">Quartz cron expression</label><input id="trigger-cron" class="mono" @bind="_draft.CronExpression" required maxlength="200" aria-describedby="cron-help" /><span id="cron-help" class="help-text">Include seconds. Use 0 0 9 ? * MON-FRI for weekdays at 09:00.</span></div>
                         <div class="form-field"><label for="trigger-zone">Time zone</label><input id="trigger-zone" @bind="_draft.TimeZoneId" list="trigger-timezones" required /><datalist id="trigger-timezones">@foreach (var zone in _timeZones) { <option value="@zone"></option> }</datalist><span class="help-text">Calendar time follows this zone, including daylight-saving transitions.</span></div>
                     }
                     @if (_draft.Kind == "Simple")
                     {
-                        <div class="form-field"><label for="trigger-interval">Interval (seconds)</label><input id="trigger-interval" type="number" @bind="_draft.IntervalSeconds" min="0.001" step="any" required /></div>
-                        <div class="form-field"><label for="trigger-repeat">Repeat count</label><input id="trigger-repeat" type="number" @bind="_draft.RepeatCount" min="-1" step="1" required /><span class="help-text">-1 repeats forever; 0 fires once; 1 fires twice. Interval uses elapsed time, not local wall-clock time.</span></div>
+                        <div class="form-field"><label for="trigger-interval">Interval (seconds)</label><input id="trigger-interval" type="number" @bind="_draft.IntervalSeconds" min="1" max="31536000" step="any" required /></div>
+                        <div class="form-field"><label for="trigger-repeat">Repeat count</label><input id="trigger-repeat" type="number" @bind="_draft.RepeatCount" min="-1" step="1" required /><span class="help-text">Set −1 to repeat forever, 0 to run once or 1 to run twice. Intervals use elapsed time.</span></div>
                     }
                     <div class="form-field"><label for="trigger-start">Start (UTC)</label><input id="trigger-start" type="datetime-local" @bind="_start" @bind:format="yyyy-MM-ddTHH:mm" /><span class="help-text">Blank starts at preview time. Once schedules fire at this instant, subject to misfire policy.</span></div>
                     <div class="form-field"><label for="trigger-end">End (UTC, optional)</label><input id="trigger-end" type="datetime-local" @bind="_end" @bind:format="yyyy-MM-ddTHH:mm" /><span class="help-text">No executions will be scheduled after this instant.</span></div>
-                    <div class="form-field"><label for="trigger-priority">Priority</label><input id="trigger-priority" type="number" @bind="_draft.Priority" min="1" step="1" required /><span class="help-text">Higher values are preferred when fire times are equal. Default: 5.</span></div>
+                    <div class="form-field"><label for="trigger-priority">Priority</label><input id="trigger-priority" type="number" @bind="_draft.Priority" min="1" max="10000" step="1" required /><span class="help-text">Higher priority runs first at a shared fire time. Defaults to 5.</span></div>
                     <div class="form-field"><label for="trigger-calendar">Exclusion calendar</label><select id="trigger-calendar" @bind="_draft.CalendarName"><option value="">None</option>@foreach (var calendar in _calendars) { <option value="@calendar.Definition.Name">@calendar.Definition.Name</option> }</select><span class="help-text">The preview applies this scheduler's calendar exclusions.</span></div>
                     <div class="form-field"><label for="trigger-misfire">Misfire policy</label><select id="trigger-misfire" @bind="_draft.Misfire">@foreach (var policy in Misfires) { <option value="@policy">@policy</option> }</select><span class="help-text">Controls missed fire times after downtime or capacity delays. SmartPolicy uses Quartz defaults.</span></div>
                 </div><div class="form-actions"><button class="button-primary" type="submit">@(_acting ? "Previewing…" : "Preview next 10 and review")</button></div></fieldset>
@@ -62,7 +63,7 @@
                     <div class="table-scroll" tabindex="0" role="region" aria-label="Schedule review"><table><thead><tr><th scope="col">Setting</th>@if (_before is not null) { <th scope="col">Before</th> }<th scope="col">After</th></tr></thead><tbody>
                         @foreach (var field in Configuration(_review)) { <tr><th scope="row">@field.Label</th>@if (beforeFields is not null) { <td>@beforeFields.First(x => x.Label == field.Label).Value</td> }<td>@field.Value</td></tr> }
                     </tbody></table></div>
-                    <h3>Next fire times (UTC)</h3><p class="help-text">Calculated on the server by Quartz with the selected timezone and calendar. These are schedule projections, not guaranteed executions.</p>
+                    <h3>Next fire times (UTC)</h3><p class="help-text">Quartz projects these times using the selected time zone and calendar. Actual execution can vary.</p>
                     @if (_preview.Count == 0) { <p class="notice">No future fire times. Check the start/end dates, cron expression, and exclusions before saving.</p> }
                     else { <ol class="fire-time-list">@foreach (var time in _preview) { <li>@Time(time)</li> }</ol> }
                     <div class="form-actions"><button class="button-primary" disabled="@_acting" @onclick="SaveAsync">@(_acting ? "Saving…" : Create ? "Create trigger" : "Save reviewed changes")</button><button class="button-secondary" disabled="@_acting" @onclick="() => _review = null">Back to editing</button></div>
@@ -81,7 +82,7 @@
             {
                 <p class="help-text">@_history.Description</p>@if (_history.Message is not null) { <p class="notice">@_history.Message</p> }
                 @if (_history.Available && _history.Page.Items.Count == 0) { <p class="text-muted">No recorded executions for this trigger on this page.</p> }
-                @if (_history.Page.Items.Count > 0) { <div class="table-scroll" tabindex="0" role="region" aria-label="Trigger execution history"><table class="record-table"><thead><tr><th scope="col">Started (UTC)</th><th scope="col">Result</th><th scope="col">Completed (UTC)</th><th scope="col">Node</th></tr></thead><tbody>@foreach (var execution in _history.Page.Items) { <tr @key="execution.Id"><th scope="row" data-label="Started (UTC)"><a class="entity-link" href="@ExecutionUrl(execution)">@Time(execution.StartedUtc)</a></th><td data-label="Result">@(execution.IsError ? "Failed" : execution.CompletedUtc is null ? "Running" : "Completed")</td><td data-label="Completed">@Time(execution.CompletedUtc)</td><td data-label="Node">@execution.InstanceId</td></tr> }</tbody></table></div> }
+                @if (_history.Page.Items.Count > 0) { <div class="table-scroll" tabindex="0" role="region" aria-label="Trigger execution history"><table class="record-table"><thead><tr><th scope="col">Started (UTC)</th><th scope="col">Result</th><th scope="col">Completed (UTC)</th><th scope="col">Node</th></tr></thead><tbody>@foreach (var execution in _history.Page.Items) { <tr @key="execution.Id"><th scope="row" data-label="Started (UTC)"><a class="entity-link" href="@ExecutionUrl(execution)">@Time(execution.StartedUtc)</a></th><td data-label="Result">@execution.Status</td><td data-label="Completed">@Time(execution.CompletedUtc)</td><td data-label="Node">@execution.InstanceId</td></tr> }</tbody></table></div> }
                 <nav class="pager" aria-label="Trigger history pages">@if (_history.Page.Skip > 0) { <a class="button-secondary" href="@HistoryUrl(Math.Max(0, _history.Page.Skip - _history.Page.PageSize))">Previous results</a> }@if (_history.Page.HasMore) { <a class="button-secondary" href="@HistoryUrl(_history.Page.Skip + _history.Page.PageSize)">More results</a> }</nav>
             }
         </section>

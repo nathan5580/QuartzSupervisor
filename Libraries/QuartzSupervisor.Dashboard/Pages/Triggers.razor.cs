@@ -9,9 +9,7 @@ public partial class Triggers : IDisposable
 {
     [Inject] public ISchedulerDashboardQueries Queries { get; set; } = default!;
     [Inject] public ISchedulerDashboardCommands Commands { get; set; } = default!;
-    [Inject] public ISchedulerDashboardUpdates Updates { get; set; } = default!;
     [Inject] public DashboardContext Context { get; set; } = default!;
-    [Inject] public NavigationManager Navigation { get; set; } = default!;
     [Inject] public IJSRuntime JS { get; set; } = default!;
     [SupplyParameterFromQuery(Name = "search")] public string? Search { get; set; }
     [SupplyParameterFromQuery(Name = "group")] public string? Group { get; set; }
@@ -22,22 +20,14 @@ public partial class Triggers : IDisposable
     private DashboardPage<TriggerSummary> _page = new([], false, 0, 50);
     private readonly HashSet<DashboardKey> _selected = [];
     private IReadOnlyList<BulkResult> _outcomes = [];
-    private string _search = "", _group = "", _state = "", _scheduler = "";
+    private string _scheduler = "";
     private string? _error, _message;
     private bool _loading, _acting, _operate, _admin;
     private int _request;
-    protected override void OnInitialized() { Updates.Changed += OnUpdate; Context.Changed += OnContext; }
     protected override async Task OnParametersSetAsync()
     {
-        _search = Search ?? ""; _group = Group ?? ""; _state = State ?? "";
         _selected.Clear(); _outcomes = [];
         await LoadAsync();
-    }
-    private void OnContext() => OnUpdate(Context.SchedulerName);
-    private void OnUpdate(string scheduler)
-    {
-        if (scheduler != Context.SchedulerName || _acting || _lifetime.IsCancellationRequested) return;
-        _ = InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
     }
     private async Task LoadAsync()
     {
@@ -59,13 +49,18 @@ public partial class Triggers : IDisposable
             _operate = operate; _admin = admin; _page = page;
             _selected.IntersectWith(page.Items.Where(x => !x.IsManualRun).Select(x => new DashboardKey(x.Group, x.Name)));
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { if (request == _request) _error = $"Triggers could not be refreshed: {ex.Message}"; }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            if (request != _request) return;
+            _error = $"Triggers unavailable. {DashboardErrors.Describe(ex)}";
+            _operate = _admin = false;
+            _page = new([], false, 0, 50); _selected.Clear();
+        }
         finally { if (request == _request) _loading = false; }
     }
     private string PageUrl(int skip) => Context.Url("triggers", query: new Dictionary<string, string?>
-    { ["search"] = _search, ["group"] = _group, ["state"] = _state, ["skip"] = skip.ToString() });
-    private void SearchTriggers() => Navigation.NavigateTo(PageUrl(0));
+    { ["search"] = Search, ["group"] = Group, ["state"] = State, ["skip"] = skip.ToString() });
     private string EntityUrl(string page, string group, string name) => Context.Url(page, query: new Dictionary<string, string?> { ["group"] = group, ["name"] = name });
     private void Select(TriggerSummary trigger, ChangeEventArgs e)
     {
@@ -83,7 +78,12 @@ public partial class Triggers : IDisposable
         var keys = single is null ? _selected.ToArray() : [new DashboardKey(single.Group, single.Name)];
         var scheduler = _scheduler;
         if (keys.Length == 0) return;
-        if (action == "delete" && !await JS.InvokeAsync<bool>("confirm", $"Delete {keys.Length} trigger(s) from {scheduler}? A non-durable job may also be removed when its last trigger is deleted. This cannot be undone.")) return;
+        if (action == "delete")
+        {
+            var selection = keys.Length == 1 ? $"{keys[0].Group} / {keys[0].Name}" : $"{keys.Length} triggers";
+            if (!await JS.ConfirmAsync($"Delete {selection}?", $"Scheduler {scheduler}. This permanently removes the selection. A non-durable job loses its last trigger and is removed with it.", "Delete", true)) return;
+        }
+        if (_lifetime.IsCancellationRequested) return;
         if (scheduler != Context.SchedulerName) return;
         _acting = true; _error = _message = null;
         try
@@ -95,14 +95,14 @@ public partial class Triggers : IDisposable
             foreach (var result in _outcomes.Where(x => x.Succeeded)) _selected.Remove(new(result.Group, result.Name));
             await LoadAsync();
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { if (scheduler == Context.SchedulerName) _error = $"Action failed: {ex.Message}"; }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { if (scheduler == Context.SchedulerName) _error = $"Action failed. {DashboardErrors.Describe(ex)}"; }
         finally { _acting = false; }
     }
-    private static string Time(DateTimeOffset? time) => time?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'") ?? "—";
+    private static string Time(DateTimeOffset? time) => time?.UtcDateTime.ToString(
+        time.Value.UtcDateTime.Date == DateTime.UtcNow.Date ? "HH:mm:ss 'UTC'" : "yyyy-MM-dd HH:mm:ss 'UTC'") ?? "—";
     public void Dispose()
     {
-        Updates.Changed -= OnUpdate; Context.Changed -= OnContext;
         ++_request; _lifetime.Cancel(); _lifetime.Dispose();
     }
 }

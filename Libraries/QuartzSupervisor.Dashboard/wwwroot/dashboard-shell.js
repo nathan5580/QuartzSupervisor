@@ -1,0 +1,120 @@
+(() => {
+  // Keep the focus trap, Escape key and focus restoration of a native dialog.
+  // Never reuse a previous returnValue when Escape dismisses a second prompt.
+  window.quartzSupervisorConfirm = (title, detail, action, destructive) => {
+    const modal = document.getElementById("qs-confirm");
+    if (!modal || document.querySelector("dialog[open]")) return false;
+    const here = location.href;
+    const button = modal.querySelector('[value="accept"]');
+    modal.returnValue = "";
+    modal.querySelector("#confirm-title").textContent = title;
+    modal.querySelector("#confirm-detail").textContent = detail;
+    button.textContent = action;
+    button.className = destructive ? "button-danger" : "button-primary";
+    modal.showModal();
+    return new Promise(resolve => {
+      const cancel = () => modal.close("cancel");
+      const timeout = setTimeout(cancel, 55000);
+      window.addEventListener("popstate", cancel);
+      modal.addEventListener("close", () => {
+        clearTimeout(timeout);
+        window.removeEventListener("popstate", cancel);
+        resolve(location.href === here && modal.returnValue === "accept");
+      }, { once: true });
+    });
+  };
+
+  const finder = () => document.getElementById("qs-finder");
+  function open() {
+    const dialog = finder();
+    if (!dialog || dialog.open || document.querySelector("dialog[open]")) return;
+    dialog.showModal();
+    const input = dialog.querySelector("input");
+    input.focus();
+    input.select();
+  }
+
+  document.addEventListener("click", event => {
+    if (event.target.closest("#open-finder")) open();
+    const dialog = finder();
+    if (!dialog?.open) return;
+    if (event.target.closest(".finder-list a")) dialog.close();
+    if (event.target === dialog) {
+      const r = dialog.getBoundingClientRect();
+      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close();
+    }
+  });
+
+  document.addEventListener("keydown", event => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      open();
+      return;
+    }
+    const dialog = finder();
+    if (!dialog?.open || event.isComposing) return;
+    const input = dialog.querySelector("input");
+    const links = [...dialog.querySelectorAll(".finder-list a")];
+    if (event.key === "Enter" && event.target === input && !dialog.querySelector("[data-pending]")) {
+      event.preventDefault();
+      links[0]?.click();
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const next = links.indexOf(event.target) + (event.key === "ArrowDown" ? 1 : -1);
+      (links[next] ?? input).focus();
+    }
+  });
+
+  // Use the server's capture time for the countdown, even if the operator's clock is skewed.
+  let previousCapture;
+  let receivedAt;
+  function tick() {
+    if (document.hidden) return;
+    const countdown = document.querySelector("[data-next-fire]");
+    if (!countdown) return;
+    const capture = Number(countdown.dataset.captured);
+    if (capture !== previousCapture) {
+      previousCapture = capture;
+      receivedAt = performance.now();
+    }
+    const seconds = Math.ceil((Number(countdown.dataset.nextFire) - capture - performance.now() + receivedAt) / 1000);
+    const text = seconds <= 0 ? "Due" : seconds < 60 ? "In " + seconds + "s" :
+      seconds < 3600 ? "In " + Math.floor(seconds / 60) + "m " + seconds % 60 + "s" :
+      seconds < 86400 ? "In " + Math.floor(seconds / 3600) + "h " + Math.floor(seconds % 3600 / 60) + "m" :
+      "In " + Math.floor(seconds / 86400) + "d";
+    if (countdown.textContent !== text) countdown.textContent = text;
+  }
+  window.setInterval(tick, 1000);
+  document.addEventListener("visibilitychange", tick);
+})();
+
+window.quartzSupervisorExport = data => {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "quartz-events-" + new Date().toISOString().slice(0, 10) + ".json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+
+(() => {
+  function place(menu) {
+    const trigger = menu.previousElementSibling;
+    if (!trigger?.isConnected) return;
+    const rect = trigger.getBoundingClientRect();
+    const below = rect.bottom + menu.offsetHeight + 10 < innerHeight;
+    menu.style.top = Math.max(8, below ? rect.bottom + 5 : rect.top - menu.offsetHeight - 5) + "px";
+    menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, rect.right - menu.offsetWidth)) + "px";
+  }
+  document.addEventListener("toggle", event => {
+    if (event.newState === "open" && event.target.matches(".row-popover")) place(event.target);
+  }, true);
+  document.addEventListener("click", event => {
+    const menu = event.target.closest(".row-popover");
+    if (menu && event.target.closest("a, button")) menu.hidePopover();
+  });
+  const reposition = () => document.querySelectorAll(".row-popover:popover-open").forEach(place);
+  window.addEventListener("resize", reposition);
+  document.addEventListener("scroll", reposition, true);
+})();
