@@ -15,7 +15,8 @@ else
 <Router AppAssembly="typeof(DashboardApp).Assembly">
     <Found Context="routeData">
         <RouteView RouteData="routeData" DefaultLayout="typeof(DashboardLayout)" />
-        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+        @* The heading-focus message can arrive after the operator has already focused a field. *@
+        <FocusOnNavigate RouteData="routeData" Selector="body:not(:has(input:focus, textarea:focus, select:focus, dialog[open])) main h1" />
     </Found>
     <NotFound>
         <LayoutView Layout="typeof(DashboardLayout)">

@@ -100,10 +100,23 @@ test("search, filters, actions, metrics, export and narrow screens", { timeout: 
     await page.locator('.finder-list a[href*="/job?"]').first().waitFor();
     await page.keyboard.press("Enter");
     await page.waitForURL(/\/job\?/);
+    await page.locator("main h1").filter({ hasText: "heartbeat" }).waitFor();
+    // Focus as soon as the field appears, before Blazor's navigation focus round-trip.
+    await page.evaluate(() => {
+        const observer = new MutationObserver(() => {
+            const field = document.getElementById("jobs-search");
+            if (!field) return;
+            observer.disconnect();
+            field.focus();
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+    });
     await page.locator('.primary-nav a[href*="/jobs"]').click();
-    await page.locator("#jobs-search").fill("heart");
+    await page.locator("#jobs-search:focus").waitFor();
+    await page.keyboard.type("heart");
     await page.waitForURL(/search=heart/);
-    await page.locator("tbody tr").first().waitFor();
+    await page.waitForFunction(() => document.querySelectorAll(".record-table tbody tr").length === 1);
+    assert.equal(await page.locator("#jobs-search:focus").inputValue(), "heart");
     assert.equal(await page.locator("tbody tr").count(), 1);
     await page.locator(".row-toggle").click();
     await page.locator(".row-popover:popover-open").getByText("Pause", { exact: true }).click();
