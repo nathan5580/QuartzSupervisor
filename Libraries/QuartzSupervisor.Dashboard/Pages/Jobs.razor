@@ -38,7 +38,7 @@
                     <td data-label="Last result">@if (job.LastCompletedUtc is null) { <span class="text-muted">No result yet</span> }
                         else { <span class="record-result" data-error="@(job.LastRunFailed == true ? "true" : "false")">@(job.LastResult ?? (job.LastRunFailed == true ? "Failed" : "Completed"))<span class="sub-cell">@Time(job.LastCompletedUtc)</span></span> }</td>
                     <td class="record-actions"><div class="row-actions">
-                        @if (_operate) { <button class="button-secondary" disabled="@_acting" @onclick="() => RunAsync(job)" aria-label="@($"Run {job.Name} now")"><DashboardIcon Name="play" />Run now</button> }
+                        @if (_operate) { <button class="button-secondary" disabled="@_acting" @onclick="() => RunAsync(job)" aria-label="@($"Run now · {job.Name} ({job.Group})")"><DashboardIcon Name="play" />Run now</button> }
                         <RowMenu Label="@($"More actions for {job.Name}")">
                             <a class="button-quiet" href="@JobUrl(job)">Details</a>
                             @if (_operate && job.TriggerCount > 0) { <button class="button-secondary" disabled="@_acting" @onclick='() => BulkAsync(job.SchedulesPaused ? "resume" : "pause", job)'>@(job.SchedulesPaused ? "Resume" : "Pause")</button> }

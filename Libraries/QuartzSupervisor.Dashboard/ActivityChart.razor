@@ -1,11 +1,15 @@
 @using System.Globalization
+@using Microsoft.JSInterop
 @implements IDisposable
+@inject IJSRuntime JS
 @inject DashboardContext Context
 @inject ISchedulerDashboardQueries Queries
 
 @if (_series is { } chart)
 {
-    var max = _duration ? Math.Max(1d, chart.Buckets.Max(b => b.P95 ?? 0)) : Math.Max(1, chart.Buckets.Max(b => b.Count));
+    var buckets = chart.Fit(_capacity);
+    var percentile = chart.UsesBucketPeak ? "peak p95" : "p95";
+    var max = _duration ? Math.Max(1d, buckets.Max(b => b.P95 ?? 0)) : Math.Max(1, buckets.Max(b => b.Count));
     <section class="trend" aria-label="Execution trends" aria-busy="@(_loading ? "true" : "false")">
         <div class="trend-heading">
             <div class="metrics" role="group" aria-label="Chart metric">
@@ -13,11 +17,11 @@
                     <strong>@chart.Total@(_partial ? "+" : "")</strong> runs
                 </button>
                 <button aria-pressed="@Pressed(_duration)" @onclick="() => _duration = true" title="@(chart.UsesBucketPeak ? "Highest bucket p95 in this window" : "95th percentile of completed run durations")">
-                    <strong>@Duration(chart.P95)</strong> @(chart.UsesBucketPeak ? "peak p95" : "p95")
+                    <strong>@Duration(chart.P95)</strong> @percentile
                 </button>
             </div>
             <div class="trend-legend">
-                @if (_duration) { <span class="latency">p95 duration</span> }
+                @if (_duration) { <span class="latency">@percentile duration</span> }
                 else
                 {
                     <span class="succeeded">@chart.Completed completed</span>
@@ -33,13 +37,13 @@
                 }
             </div>
         </div>
-        <div class="trend-plot" role="group" aria-label="@(_duration ? "p95 duration by start time" : "Runs by start time and outcome")">
-            @for (int i = 0; i < chart.Buckets.Length; i++)
+        <div class="trend-plot" @ref="_plot" role="group" aria-label="@(_duration ? $"{percentile} duration by start time" : "Runs by start time and outcome")">
+            @for (int i = 0; i < buckets.Length; i++)
             {
-                var bucket = chart.Buckets[i];
-                var text = $"{Clock(bucket.Start)} – {Clock(bucket.End)} UTC · {bucket.Completed} completed · {bucket.Failed} failed · {bucket.Running} running · p95 {Duration(bucket.P95)}";
+                var bucket = buckets[i];
+                var text = $"{Clock(bucket.Start)} – {Clock(bucket.End)} UTC · {bucket.Completed} completed · {bucket.Failed} failed · {bucket.Running} running · {percentile} {Duration(bucket.P95)}";
                 if (bucket.Other > 0) text += $" · {bucket.Other} cancelled or skipped";
-                var position = i < chart.Buckets.Length / 3 ? "start" : i >= chart.Buckets.Length * 2 / 3 ? "end" : "center";
+                var position = i < buckets.Length / 3 ? "start" : i >= buckets.Length * 2 / 3 ? "end" : "center";
                 <a class="trend-slot" href="@Timeline(bucket)" tabindex="@(bucket.Count == 0 ? "-1" : null)" aria-label="@($"Open timeline for {text}")"
                    data-position="@position">
                     <span class="stack">
@@ -75,11 +79,32 @@
     private static readonly (int Minutes, string Label)[] _periods = [(5, "5m"), (60, "1h"), (1440, "24h")];
     private readonly CancellationTokenSource _lifetime = new();
     private ActivitySeries? _series;
+    private ElementReference _plot;
+    private DotNetObjectReference<ActivityChart>? _observer;
+    private int _capacity = 10;
     private int _minutes = 5, _request, _loadedMinutes;
     private bool _duration, _partial, _unavailable, _loading;
     private DateTimeOffset _loadedCapture;
     private Task ChangePeriod(int minutes) { _minutes = minutes; return LoadAsync(); }
     protected override Task OnParametersSetAsync() => LoadAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_series is null || _observer is not null) return;
+        _observer = DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("quartzSupervisorWatchChart", _lifetime.Token, _plot, _observer); }
+        // The ten-column fallback also works if a client still has an older shell script.
+        catch (JSException) { }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+    }
+
+    [JSInvokable]
+    public void SetCapacity(int capacity)
+    {
+        if (_lifetime.IsCancellationRequested || capacity == _capacity) return;
+        _capacity = Math.Clamp(capacity, 1, 49);
+        StateHasChanged();
+    }
 
     private async Task LoadAsync()
     {
@@ -129,5 +154,5 @@
         null => "—", < 1000 => $"{ms:0}ms", < 60000 => $"{ms / 1000:0.#}s", < 3600000 => $"{ms / 60000:0.#}m", _ => $"{ms / 3600000:0.#}h"
     };
 
-    public void Dispose() { _lifetime.Cancel(); _lifetime.Dispose(); }
+    public void Dispose() { _lifetime.Cancel(); _observer?.Dispose(); _lifetime.Dispose(); }
 }

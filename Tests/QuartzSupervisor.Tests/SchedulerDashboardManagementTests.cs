@@ -156,7 +156,8 @@ public sealed class SchedulerDashboardManagementTests : IAsyncLifetime
     public async Task Native_statistics_include_neutral_outcomes_without_inflating_failure_counts()
     {
         var store = services.GetRequiredService<IExecutionHistoryStore>();
-        var now = DateTimeOffset.UtcNow;
+        var ticks = DateTimeOffset.UtcNow.UtcTicks;
+        var now = new DateTimeOffset(ticks - ticks % TimeSpan.FromMinutes(2).Ticks, TimeSpan.Zero);
         var name = scheduler.SchedulerName;
         var outcomes = new[] { JobRunResult.Skipped, JobRunResult.Cancelled, JobRunResult.Failed };
         for (var i = 0; i < outcomes.Length; i++)
@@ -187,6 +188,14 @@ public sealed class SchedulerDashboardManagementTests : IAsyncLifetime
         Assert.True(chart.UsesBucketPeak);
         Assert.Equal(now.AddHours(-1), chart.Buckets[0].Start);
         Assert.Equal(now, chart.Buckets[^1].End);
+        Assert.Equal(30, chart.Buckets.Length);
+        Assert.All(chart.Buckets, b => Assert.True(b.End > b.Start));
+        var phone = chart.Fit(10);
+        Assert.Equal(10, phone.Length);
+        Assert.Equal(chart.P95, phone[^1].P95);
+        Assert.Equal(2, phone[^1].Other);
+        Assert.Equal(1, phone[^1].Failed);
+        Assert.Equal(1, phone[^1].Running);
         var raw = Dashboard.Services.ActivitySeries.Build(now, 60, history.Page.Items, []);
         Assert.Equal(chart.Other, raw.Other);
         Assert.Equal(chart.Failed, raw.Failed);

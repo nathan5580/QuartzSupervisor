@@ -54,6 +54,12 @@
     const dialog = finder();
     if (!dialog?.open || event.isComposing) return;
     const input = dialog.querySelector("input");
+    // A native search input otherwise consumes the first Escape to clear its text.
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dialog.close();
+      return;
+    }
     const links = [...dialog.querySelectorAll(".finder-list a")];
     if (event.key === "Enter" && event.target === input && !dialog.querySelector("[data-pending]")) {
       event.preventDefault();
@@ -118,3 +124,22 @@ window.quartzSupervisorExport = data => {
   window.addEventListener("resize", reposition);
   document.addEventListener("scroll", reposition, true);
 })();
+
+window.quartzSupervisorWatchChart = (plot, component) => {
+  if (!plot?.isConnected || !window.ResizeObserver) return;
+  // A minimum 24px hit area plus a pixel for subpixel rounding.
+  let previous;
+  const observer = new ResizeObserver(([entry]) => {
+    if (!plot.isConnected) { observer.disconnect(); return; }
+    const width = entry.contentRect.width;
+    const capacity = Math.max(1, Math.min(49, Math.floor(width / 25)));
+    if (!width || capacity === previous) return;
+    previous = capacity;
+    component.invokeMethodAsync("SetCapacity", capacity).catch(() => {
+      // Navigation can dispose the circuit between measurement and delivery.
+      if (!plot.isConnected) observer.disconnect();
+      previous = undefined;
+    });
+  });
+  observer.observe(plot);
+};

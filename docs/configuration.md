@@ -135,6 +135,8 @@ Interactive server components deliver changes over the built-in SignalR circuit 
 
 The activity graph buckets executions by UTC start time. It includes running counts and computes durations only for finished runs. Small windows use the observed runs directly. When a full history page falls within the window, the dashboard requests native aggregate statistics. The metric then reads **peak p95**, the highest per-bucket 95th percentile. A store without aggregate support falls back to up to 1,000 records, also capped by the timeline limit. Truncated results show a hint. Retention always limits what Quartz can report.
 
+On narrow screens the chart groups adjacent columns so each interval remains easy to select. It recomputes p95 from the underlying durations when available. With native aggregates, it keeps the peak p95 of the grouped intervals. Resizing reuses the loaded data. Select a column to open its UTC range in the timeline.
+
 Configure history on the scheduler-owning host, for example with the following.
 
 ```csharp

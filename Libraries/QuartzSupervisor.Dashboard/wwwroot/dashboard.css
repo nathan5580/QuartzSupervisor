@@ -193,6 +193,7 @@ legend { margin-bottom: 12px; padding: 0; font-weight: 650; }
 .panel > p { margin: 0 20px 20px; }
 .panel-header + .panel-content { padding-top: 0; }
 .table-scroll { max-width: 100%; overflow-x: auto; }
+.table-scroll:focus-visible { outline-offset: -3px; }
 table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; }
 caption:not(.sr-only) { padding: 12px 20px; color: var(--muted); font-size: 13px; text-align: left; }
 th, td { padding: 14px 20px; border-top: 1px solid var(--border); vertical-align: middle; }
@@ -382,7 +383,7 @@ ul.detail-list li + li, ol.detail-list li + li { margin-top: 8px; }
     .record-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .record-table tr { display: grid; grid-template-columns: 44px minmax(0, 1fr); padding: 12px 14px; border-top: 1px solid var(--border); }
     .record-table tr:first-child { border-top: 0; }
-    .record-table th, .record-table td { min-width: 0; padding: 8px 0; border: 0; white-space: normal; }
+    .record-table th, .record-table td { min-width: 0; padding: 8px 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
     .record-table th[scope="row"] { grid-row: 1; grid-column: 2; padding-bottom: 16px; }
     .record-table th[scope="row"]:first-child { grid-column: 1 / -1; }
     .record-table th[scope="row"][data-label]::before { display: block; margin-bottom: 4px; color: var(--muted); content: attr(data-label); font-size: 12px; font-weight: 400; }

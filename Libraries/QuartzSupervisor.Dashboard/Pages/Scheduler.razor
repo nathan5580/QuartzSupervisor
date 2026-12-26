@@ -20,7 +20,25 @@
         </section>
         <section class="table-panel"><div class="panel-header"><h2>Observable nodes</h2></div><p class="help-text">Only nodes exposed by the connected scheduler are listed. A cluster flag does not imply complete cluster visibility. Running jobs and cancellation can be node-local.</p>
             @if (_details.Nodes.Count == 0) { <p class="empty-state">This scheduler did not expose node information.</p> }
-            else { <div class="table-scroll"><table><caption class="sr-only">Observable scheduler nodes</caption><thead><tr><th scope="col">Node</th><th scope="col">State</th><th scope="col">Last check-in</th></tr></thead><tbody>@foreach (var node in _details.Nodes) { <tr @key="node.InstanceId"><th scope="row">@node.InstanceId @(node.IsCurrentNode ? "(connected node)" : "")</th><td>@node.State</td><td>@Time(node.LastCheckInUtc)</td></tr> }</tbody></table></div> }
+            else
+            {
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Scheduler nodes">
+                    <table class="record-table" role="table">
+                        <caption class="sr-only">Observable scheduler nodes</caption>
+                        <thead><tr><th scope="col">Node</th><th scope="col">State</th><th scope="col">Last check-in</th></tr></thead>
+                        <tbody>
+                            @foreach (var node in _details.Nodes)
+                            {
+                                <tr @key="node.InstanceId">
+                                    <th scope="row" data-label="Node">@node.InstanceId @(node.IsCurrentNode ? "(connected node)" : "")</th>
+                                    <td data-label="State">@node.State</td>
+                                    <td data-label="Last check-in">@Time(node.LastCheckInUtc)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
         </section>
         <section class="panel" aria-labelledby="calendars-heading"><div class="panel-header"><h2 id="calendars-heading">Calendars</h2>@if (_details.Capabilities.CanAdminister && _editor is null) { <button class="button-primary" @onclick="NewCalendar" disabled="@_acting">Create calendar</button> }</div><p class="help-text">Calendars exclude dates or weekdays from trigger schedules. Holiday and Weekly calendars are editable; other implementations remain read-only.</p>
             @if (_calendars.Count == 0) { <p class="empty-state">No calendars registered.</p> }
@@ -53,7 +71,27 @@
                 @if (_reviewed)
                 {
                     <section class="panel"><h3>Review before saving</h3><p>@_affected.Count existing triggers reference this calendar. Saving recalculates their next fire times; running jobs are not stopped.</p>
-                        @if (_affected.Count > 0) { <div class="table-scroll"><table><caption>Calendar impact review</caption><thead><tr><th scope="col">Trigger</th><th scope="col">State</th><th scope="col">Current next fire</th><th scope="col">Proposed next fire</th></tr></thead><tbody>@foreach (var trigger in _affected) { <tr @key="(trigger.Group, trigger.Name)"><th scope="row"><a href="@TriggerUrl(trigger)">@trigger.Group / @trigger.Name</a></th><td>@trigger.State</td><td>@Time(trigger.NextFireTimeUtc)</td><td>@Time(_prospective.FirstOrDefault(t => t.Group == trigger.Group && t.Name == trigger.Name)?.NextFireTimeUtc)</td></tr> }</tbody></table></div> }
+                        @if (_affected.Count > 0)
+                        {
+                            <div class="table-scroll" tabindex="0" role="region" aria-label="Calendar impact">
+                                <table class="record-table" role="table">
+                                    <caption>Calendar impact review</caption>
+                                    <thead><tr><th scope="col">Trigger</th><th scope="col">State</th><th scope="col">Current next fire</th><th scope="col">Proposed next fire</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var trigger in _affected)
+                                        {
+                                            var proposed = _prospective.FirstOrDefault(t => t.Group == trigger.Group && t.Name == trigger.Name);
+                                            <tr @key="(trigger.Group, trigger.Name)">
+                                                <th scope="row" data-label="Trigger"><a class="entity-link" href="@TriggerUrl(trigger)">@trigger.Group / @trigger.Name</a></th>
+                                                <td data-label="State">@trigger.State</td>
+                                                <td data-label="Current next fire">@Time(trigger.NextFireTimeUtc)</td>
+                                                <td data-label="Proposed next fire">@Time(proposed?.NextFireTimeUtc)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
                         <p class="help-text">Preview uses the native schedule and proposed calendar. No reported time means no eligible firing was found within the five-year preview horizon. Paused triggers remain paused. Fire times can change between preview and save.</p><button class="button-primary" @onclick="SaveAsync" disabled="@_acting">@(_replace ? "Save calendar" : "Create calendar")</button>
                     </section>
                 }
@@ -64,7 +102,31 @@
             <section class="table-panel" aria-labelledby="audit-heading"><div class="panel-header"><h2 id="audit-heading">Administrative activity</h2><span>@_audit.Count retained entries</span></div><p class="help-text">The latest 500 dashboard commands are retained process-wide across all schedulers; this view shows this scheduler's entries. Restart clears the buffer and oldest entries expire at capacity. This is not a complete Quartz or durable audit log. The host may configure a durable audit sink separately. Actions performed outside this dashboard are not included.</p>
                 @if (_auditError is not null) { <p class="notice notice-error" role="alert">Audit unavailable: @_auditError</p> }
                 else if (_audit.Count == 0) { <p class="empty-state">No retained administrative activity for this scheduler.</p> }
-                else { <div class="table-scroll"><table><caption class="sr-only">Recent dashboard administrative activity</caption><thead><tr><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Action / target</th><th scope="col">Result</th></tr></thead><tbody>@foreach (var entry in _audit) { <tr @key="entry.Id"><td>@Time(entry.TimestampUtc)</td><td>@entry.Actor</td><td>@entry.Action <span class="sub-cell">@entry.Target</span></td><td><span class="status-badge" data-state="@(entry.Succeeded ? "Completed" : "Failed")">@(entry.Succeeded ? "Succeeded" : "Failed")</span>@if (entry.Error is not null) { <span class="sub-cell">@entry.Error</span> }</td></tr> }</tbody></table></div> }
+                else
+                {
+                    <div class="table-scroll" tabindex="0" role="region" aria-label="Administrative activity">
+                        <table class="record-table" role="table">
+                            <caption class="sr-only">Recent dashboard administrative activity</caption>
+                            <thead><tr><th scope="col">Time</th><th scope="col">Actor</th><th scope="col">Action / target</th><th scope="col">Result</th></tr></thead>
+                            <tbody>
+                                @foreach (var entry in _audit)
+                                {
+                                    <tr @key="entry.Id">
+                                        <th scope="row" data-label="Time">@Time(entry.TimestampUtc)</th>
+                                        <td data-label="Actor">@entry.Actor</td>
+                                        <td data-label="Action / target"><span>@entry.Action <span class="sub-cell">@entry.Target</span></span></td>
+                                        <td data-label="Result">
+                                            <span>
+                                                <span class="status-badge" data-state="@(entry.Succeeded ? "Completed" : "Failed")">@(entry.Succeeded ? "Succeeded" : "Failed")</span>
+                                                @if (entry.Error is not null) { <span class="sub-cell">@entry.Error</span> }
+                                            </span>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
             </section>
         }
     }

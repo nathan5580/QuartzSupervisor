@@ -149,7 +149,7 @@ Open [the local viewer](http://127.0.0.1:5210/). Use `Token` for one bearer cred
 ## Work with the dashboard
 
 - **Overview** shows upcoming triggers, running work and failures. Toggle between volume and p95 over 5 minutes, 1 hour or 24 hours. Select a bar to open that interval.
-- **Search** with ⌘ K or Ctrl K across visible schedulers, jobs and triggers. Use the keyboard arrows and Enter to open a result.
+- **Search** with ⌘ K or Ctrl K across visible schedulers, jobs and triggers. Use the arrow keys and Enter to open a result. Escape returns focus to the previous control.
 - **Jobs and triggers** support paging, filters, individual and bulk controls. Approved job types accept typed parameters. Preview Once, Simple or Cron schedules with their time zones, exclusions and misfire policies before saving.
 - **Timeline** shows observed durations, current runs and forecast markers. Expand a job to see triggers, switch to a list, follow the current time or inspect an execution. The list opens first on small screens.
 - **Logs** can pause, filter by severity and category, search, and export the filtered events to JSON. Administrators can review the separate command audit under scheduler settings.

@@ -11,6 +11,26 @@ internal sealed record ActivitySeries(DateTimeOffset Start, DateTimeOffset End, 
     internal long Total => Completed + Failed + Running + Other;
     internal bool UsesBucketPeak { get; init; }
 
+    // Coarsen the same captured data on resize. Keep raw intervals equal and preserve
+    // the two UTC-clipped edges of the scheduler's native statistics.
+    internal ActivityBucket[] Fit(int capacity)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(capacity);
+        if (Buckets.Length <= capacity) return Buckets;
+        int groupSize = 1 + (Buckets.Length - 1) / capacity;
+        if (!UsesBucketPeak)
+            while (Buckets.Length % groupSize != 0) groupSize++;
+
+        return Buckets.Chunk(groupSize).Select(group => new ActivityBucket(group[0].Start, group[^1].End)
+        {
+            Completed = group.Sum(b => b.Completed),
+            Failed = group.Sum(b => b.Failed),
+            Running = group.Sum(b => b.Running),
+            Other = group.Sum(b => b.Other),
+            P95 = UsesBucketPeak ? group.Max(b => b.P95) : Percentile(group.SelectMany(b => b.Durations).ToList())
+        }).ToArray();
+    }
+
     internal static ActivitySeries FromStatistics(DateTimeOffset capture, int minutes, ExecutionStatistics statistics,
         IEnumerable<DashboardExecution> running)
     {
@@ -18,8 +38,11 @@ internal sealed record ActivitySeries(DateTimeOffset Start, DateTimeOffset End, 
         var width = statistics.BucketSize;
         // Quartz aligns buckets on the UTC grid. Clip the two partial intervals for accurate drill-down.
         var origin = new DateTimeOffset(start.UtcTicks - start.UtcTicks % width.Ticks, TimeSpan.Zero);
-        int Index(DateTimeOffset value) => (int)((value - origin).Ticks / width.Ticks);
-        var buckets = Enumerable.Range(0, Index(capture) + 1).Select(i =>
+        // At an exact boundary a run starting "now" belongs to the last visible
+        // interval. Never emit a zero-duration link to the timeline.
+        int count = 1 + (int)(((capture - origin).Ticks - 1) / width.Ticks);
+        int Index(DateTimeOffset value) => Math.Min((int)((value - origin).Ticks / width.Ticks), count - 1);
+        var buckets = Enumerable.Range(0, count).Select(i =>
         {
             var end = origin + (i + 1) * width;
             return new ActivityBucket(i == 0 ? start : end - width, end > capture ? capture : end);
@@ -28,10 +51,10 @@ internal sealed record ActivitySeries(DateTimeOffset Start, DateTimeOffset End, 
         {
             if (row.StartUtc < origin || row.StartUtc > capture) continue;
             var bucket = buckets[Index(row.StartUtc)];
-            bucket.Completed = row.SucceededCount;
-            bucket.Failed = row.FailedCount;
-            bucket.Other = row.CancelledCount + row.SkippedCount;
-            bucket.P95 = row.P95Duration.TotalMilliseconds;
+            bucket.Completed += row.SucceededCount;
+            bucket.Failed += row.FailedCount;
+            bucket.Other += row.CancelledCount + row.SkippedCount;
+            bucket.P95 = Math.Max(bucket.P95 ?? 0, row.P95Duration.TotalMilliseconds);
         }
         foreach (var run in running.DistinctBy(x => x.Id))
             if (run.StartedUtc >= start && run.StartedUtc <= capture && run.CompletedUtc is null)

@@ -74,7 +74,7 @@ for (const tfm of ["net11.0", "net10.0"]) {
         assert.equal(await page.locator("h1").innerText(), "Consumer");
         assert.ok(await page.locator(".brand-symbol").evaluate(img => img.naturalWidth > 0));
         await page.locator('.primary-nav a[href*="/jobs"]').click();
-        await page.getByRole("button", { name: "Run sample now" }).click();
+        await page.getByRole("button", { name: "Run now · sample (DEFAULT)" }).click();
         await page.locator(".notice-success").waitFor();
         await page.locator('.primary-nav a[href*="/timeline"]').click();
         await page.locator(".vis-item").first().waitFor();
@@ -95,6 +95,12 @@ const embedded = "Samples/Embedded/bin/Release/net11.0/Embedded.dll";
 test("search, filters, actions, metrics, export and narrow screens", { timeout: 60000 }, async t => {
     const server = await start(t, embedded, { ASPNETCORE_ENVIRONMENT: "Development" });
     const page = await open(t, server + "/quartz-supervisor/");
+    await page.locator("#open-finder").focus();
+    await page.keyboard.press("Control+k");
+    await page.locator("#quick-search").fill("heart");
+    await page.keyboard.press("Escape");
+    await page.locator("#qs-finder").waitFor({ state: "hidden" });
+    await page.locator("#open-finder:focus").waitFor();
     await page.keyboard.press("Control+k");
     await page.locator("#quick-search").fill("heart");
     await page.locator('.finder-list a[href*="/job?"]').first().waitFor();
@@ -143,6 +149,15 @@ test("search, filters, actions, metrics, export and narrow screens", { timeout: 
         await page.setViewportSize({ width, height: 844 });
         await page.locator(".brand").click();
         await page.locator(".trend").waitFor();
+        for (const period of ["5m", "1h", "24h"]) {
+            const button = page.getByRole("button", { name: period, exact: true });
+            await button.click();
+            await page.locator('.trend[aria-busy="false"] .filters [aria-pressed="true"]').filter({ hasText: period }).waitFor();
+            await page.waitForFunction(() => {
+                const bars = [...document.querySelectorAll(".trend-slot")];
+                return bars.length > 4 && bars.every(bar => bar.getBoundingClientRect().width >= 24);
+            });
+        }
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
 });
@@ -200,7 +215,7 @@ test("configure, run, cancel and remove an isolated job and its reviewed schedul
     await button("Edit schedule").waitFor();
 
     await link("Jobs").click();
-    await button("Run manual-report now").click();
+    await button("Run now · manual-report (DEFAULT)").click();
     await page.locator("#run-job-DurationSeconds").fill("20");
     await button("Run now").click();
     await page.locator('[aria-labelledby="job-running-heading"] a').first().click();
@@ -261,7 +276,7 @@ test("SignalR carries another operator's command to the log and policies guard e
     await worker.goto(url + "jobs");
     await worker.locator('.app-shell[data-interactive="true"] tbody').waitFor();
     assert.equal(await worker.getByText("Create job").count(), 0);
-    await worker.getByRole("button", { name: "Run heartbeat now" }).click();
+    await worker.getByRole("button", { name: "Run now · heartbeat (operations)" }).click();
     await worker.locator(".notice-success").waitFor();
     await page.locator(".log-list li").filter({ hasText: "job.run accepted" }).first().waitFor();
     assert.equal(await page.evaluate(() => performance.getEntriesByType("navigation").length), 1);

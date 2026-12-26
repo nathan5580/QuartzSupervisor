@@ -294,7 +294,7 @@ h1[tabindex="-1"]:focus-visible { outline: none; }
 @media (max-width: 830px) {
     .trend-legend { order: 3; width: 100%; }
     .trend { padding-inline: 16px; }
-    .trend-slot { padding-inline: 1px; }
+    .trend-slot { padding-inline: clamp(2px, .7vw, 4px); }
     .stack > span { border-radius: 3px; }
 }
 @media (max-width: 490px) {
