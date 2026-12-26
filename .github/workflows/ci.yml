@@ -9,7 +9,8 @@ permissions:
 
 jobs:
   build-test-pack:
-    runs-on: ubuntu-latest
+    # Playwright 1.60 ships browser dependencies for this LTS runner.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
