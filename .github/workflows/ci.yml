@@ -12,8 +12,10 @@ jobs:
     # Playwright 1.60 ships browser dependencies for this LTS runner.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
           dotnet-version: 10.0.x
@@ -32,7 +34,7 @@ jobs:
             unzip -p "$package" README.md | grep -q '^# Quartz Supervisor'
             unzip -p "$package" LICENSE | cmp - LICENSE
           done
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: dotnet publish Tests/Browser/Consumer -c Release -f net11.0 -o artifacts/browser/net11.0
