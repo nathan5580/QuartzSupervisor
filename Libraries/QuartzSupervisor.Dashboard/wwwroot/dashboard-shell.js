@@ -1,10 +1,17 @@
 (() => {
   // Keep the focus trap, Escape key and focus restoration of a native dialog.
   // Never reuse a previous returnValue when Escape dismisses a second prompt.
-  window.quartzSupervisorConfirm = (title, detail, action, destructive) => {
+  let confirmation;
+  window.quartzSupervisorConfirm = async (title, detail, action, destructive) => {
     const modal = document.getElementById("qs-confirm");
     if (!modal || document.querySelector("dialog[open]")) return false;
     const here = location.href;
+    // close() clears the open flag synchronously, but delivers the close event
+    // later. Finish the previous decision before reusing this dialog.
+    if (confirmation) {
+      await confirmation;
+      if (location.href !== here || !modal.isConnected || document.querySelector("dialog[open]")) return false;
+    }
     const button = modal.querySelector('[value="accept"]');
     modal.returnValue = "";
     modal.querySelector("#confirm-title").textContent = title;
@@ -12,16 +19,18 @@
     button.textContent = action;
     button.className = destructive ? "button-danger" : "button-primary";
     modal.showModal();
-    return new Promise(resolve => {
+    confirmation = new Promise(resolve => {
       const cancel = () => modal.close("cancel");
       const timeout = setTimeout(cancel, 55000);
       window.addEventListener("popstate", cancel);
       modal.addEventListener("close", () => {
         clearTimeout(timeout);
         window.removeEventListener("popstate", cancel);
+        confirmation = undefined;
         resolve(location.href === here && modal.returnValue === "accept");
       }, { once: true });
     });
+    return confirmation;
   };
 
   const finder = () => document.getElementById("qs-finder");

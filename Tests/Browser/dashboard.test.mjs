@@ -92,15 +92,36 @@ for (const tfm of ["net11.0", "net10.0"]) {
         await page.locator(".vis-item").first().waitFor();
         await page.locator(".brand").click();
         await page.locator(".run-row").first().waitFor();
-        await page.getByRole("button", { name: "Standby", exact: true }).click();
+        const standby = page.locator(".overview-heading").getByRole("button", { name: "Standby", exact: true });
+        await standby.click();
         await page.locator("#qs-confirm[open]").waitFor();
         await page.keyboard.press("Escape");
-        await page.getByRole("button", { name: "Standby", exact: true }).click();
-        await page.locator("#qs-confirm [value=accept]").click();
+        await page.locator("#qs-confirm").waitFor({ state: "hidden" });
+        await page.locator('.page-title [data-state="Running"]').waitFor();
+        await standby.click();
+        await page.locator("#qs-confirm[open] [value=accept]").click();
         await page.getByRole("button", { name: "Start scheduler" }).click();
         await page.locator('.page-title [data-state="Running"]').waitFor();
     });
 }
+
+test("a second confirmation never consumes the close event of its predecessor", { timeout: 30000 }, async t => {
+    const server = await start(t, "artifacts/browser/net11.0/Consumer.dll");
+    const page = await open(t, server + "/acme/admin/schedules/");
+    const decisions = await page.evaluate(async () => {
+        const dialog = document.querySelector("#qs-confirm");
+        const confirm = window.quartzSupervisorConfirm;
+        const first = confirm("First", "A", "Accept");
+        dialog.close("cancel");
+        const second = confirm("Second", "B", "Accept");
+        const cancelled = await first;
+        if (!dialog.open || dialog.querySelector("#confirm-title").textContent !== "Second")
+            throw new Error("Missing second prompt");
+        dialog.querySelector("[value=accept]").click();
+        return [cancelled, await second];
+    });
+    assert.deepEqual(decisions, [false, true]);
+});
 
 test("optional archive, live updates and analysis share the packaged application", { timeout: 60000 }, async t => {
     const dir = await mkdtemp(resolve(tmpdir(), "quartz-archive-"));
