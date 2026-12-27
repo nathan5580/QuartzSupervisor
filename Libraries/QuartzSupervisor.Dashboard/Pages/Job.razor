@@ -4,16 +4,17 @@
 <main class="page" id="main-content" tabindex="-1">
     <nav class="breadcrumb" aria-label="Breadcrumb"><a href="@Context.Url("jobs")">Jobs</a><span aria-hidden="true"> / </span><span>@(Create ? "Create job" : Name ?? "Details")</span></nav>
     <header class="page-heading"><div><h1>@(Create ? "Create job" : Name ?? "Job details")</h1><p class="page-description">@(Create ? "Choose an implementation approved by this host." : $"{Group ?? "DEFAULT"} · {Context.SchedulerName}")</p></div>
-        @if (_job is not null && _operate)
+        @if (_job is not null)
         {
             <div class="toolbar-actions">
-                @if (_job.Summary.TriggerCount > 0)
+                <BookmarkButton Group="@_job.Summary.Group" Name="@_job.Summary.Name" />
+                @if (_operate && _job.Summary.TriggerCount > 0)
                 {
                     <button class="button-secondary" disabled="@_acting" @onclick="PauseResumeAsync">
                         <DashboardIcon Name="@(SchedulesPaused ? "play" : "pause")" />@(SchedulesPaused ? "Resume schedules" : "Pause schedules")
                     </button>
                 }
-                @if (_job.ParameterSchema.Count == 0)
+                @if (_operate && _job.ParameterSchema.Count == 0)
                 {
                     <button class="button-primary" disabled="@_acting" @onclick="RunAsync"><DashboardIcon Name="play" />Run now</button>
                 }

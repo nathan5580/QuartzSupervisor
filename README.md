@@ -34,6 +34,10 @@
 
 Inspect a slow run, pause a schedule or switch between APIs. Changes arrive over SignalR. The dashboard ships its UI, fonts and browser runtime with the package.
 
+Select **Insights** to compare run counts, success rates, p50, p95 and p99. Click an interval or a calendar cell to inspect its executions. Pick an environment or a set of schedulers on the multi-API dashboard. Save favorite jobs from their details and reopen them with Ctrl K or ⌘ K.
+
+[Changes and migration](CHANGELOG.md) · [Publishing guide](docs/publishing.md)
+
 ## Start here
 
 | Your setup | What to use |
@@ -60,11 +64,11 @@ Open [the demo](http://127.0.0.1:5000/quartz-supervisor/). It runs in-memory job
 
 ### Install the local packages
 
-Version `0.2.0` is distributed as a local NuGet feed. Extract **QuartzSupervisor-NuGet** from the same [CI run](https://github.com/nathan5580/QuartzSupervisor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) or build it with the [contributor commands](CONTRIBUTING.md). Keep all three packages together in the feed and retain your usual upstream sources. From the consuming project, register the local directory once and add the dashboard.
+Version `0.4.0` is distributed as a local NuGet feed. Extract **QuartzSupervisor-NuGet** from the same [CI run](https://github.com/nathan5580/QuartzSupervisor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) or build it with the [contributor commands](CONTRIBUTING.md). Keep all three packages together in the feed and retain your usual upstream sources. From the consuming project, register the local directory once and add the dashboard.
 
 ```sh
 dotnet nuget add source /absolute/path/to/packages --name quartz-supervisor-local
-dotnet add package QuartzSupervisor --version 0.2.0
+dotnet add package QuartzSupervisor --version 0.4.0
 ```
 
 `QuartzSupervisor.Integration` is pulled in automatically. Align any direct Quartz 4 references in your application with 4.10.1. A project reference to `Libraries/QuartzSupervisor.Dashboard/QuartzSupervisor.Dashboard.csproj` also works.
@@ -77,20 +81,20 @@ Keep your existing Quartz registration, hosted service, store, jobs and browser 
 using QuartzSupervisor.Dashboard;
 
 // Existing builder and service registrations
-builder.Services.AddQuartzSupervisorDashboard(o => o.ReadOnly = true);
+builder.Services.AddQuartzSupervisor();
 
 var app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseQuartzSupervisorDashboard();
+app.UseQuartzSupervisor();
 
 // Keep your own API routes here
 app.Run();
 ```
 
-Visit `/quartz-supervisor/`. This example starts read-only. Authentication is required by default. **With no further policies, authenticated users have all available controls when writes are enabled.** Configure roles before enabling writes in a shared app.
+Visit `/quartz-supervisor/`. The extension uses host sign-in and starts read-only. To grant operations and administration by role, use `builder.Services.AddQuartzSupervisor(o => o.UseRoles().AllowAdministration());` instead. See [access and logging](docs/configuration.md) for role names, claim policies, audit access and restrictions for individual APIs.
 
-The helper registers antiforgery middleware, static asset endpoints and the dashboard. If the host already calls `UseAntiforgery()` and `MapStaticAssets()`, keep those calls and use `app.MapQuartzSupervisorDashboard()` instead of the helper. Existing MVC, Razor Pages and interactive component routes can coexist. For reverse proxies, put `UsePathBase` before routing and forward WebSockets, the application’s `/_framework` and `/_content` assets and the mounted dashboard path.
+The helper registers antiforgery middleware, static asset endpoints and the dashboard. If the host already calls `UseAntiforgery()` and `MapStaticAssets()`, keep those calls and use `app.MapQuartzSupervisor()` instead of the helper. Existing MVC, Razor Pages and interactive component routes can coexist. For reverse proxies, put `UsePathBase` before routing and forward WebSockets, the application’s `/_framework` and `/_content` assets and the mounted dashboard path.
 
 ## One or many APIs
 
@@ -107,7 +111,7 @@ app.UseAntiforgery();
 app.MapQuartzHttpApi("/quartz-api").RequireAuthorization("QuartzApi");
 ```
 
-On a Quartz 3 host, install `QuartzSupervisor.Quartz3` version `0.2.0`. Keep its existing Quartz service and authentication. The connector requires authentication and exposes read-only routes by default.
+On a Quartz 3 host, install `QuartzSupervisor.Quartz3` version `0.4.0`. Keep its existing Quartz service and authentication. The connector requires authentication and exposes read-only routes by default.
 
 ```csharp
 using QuartzSupervisor.Quartz3;
@@ -125,7 +129,7 @@ builder.Services.AddHttpClient("orders", client =>
 });
 // Attach your existing service-authentication handler to the named client.
 
-builder.Services.AddQuartzSupervisorDashboard(o =>
+builder.Services.AddQuartzSupervisor(o =>
 {
     o.Path = "/ops/quartz";
     o.Title = "Background work";

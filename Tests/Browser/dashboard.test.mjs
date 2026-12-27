@@ -162,6 +162,38 @@ test("search, filters, actions, metrics, export and narrow screens", { timeout: 
     }
 });
 
+test("insights drill down by UTC slice and favorites survive a new circuit", { timeout: 60000 }, async t => {
+    const server = await start(t, embedded, { ASPNETCORE_ENVIRONMENT: "Development" });
+    const page = await open(t, server + "/quartz-supervisor/");
+    await page.getByRole("link", { name: "Insights", exact: true }).click();
+    await page.locator(".report-run.compare").waitFor();
+    await page.getByRole("button", { name: "24h", exact: true }).click();
+    await page.locator(".heat-row").first().waitFor();
+    await page.getByRole("button", { name: "p99", exact: true }).click();
+    await page.locator(".report-plot button.trend-slot:enabled").last().click();
+    await page.locator("#run-history:focus").waitFor();
+    await page.locator(".report-history a.report-run").first().waitFor();
+    await page.getByRole("button", { name: "Preview schedule" }).click();
+    await page.locator(".forecast-group").first().waitFor();
+    for (const width of [320, 390, 834]) {
+        await page.setViewportSize({ width, height: 900 });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.ok(await page.locator(".report-capacity").evaluate(e => e.clientHeight >= 28));
+    }
+    await page.getByRole("link", { name: "Jobs", exact: true }).first().click();
+    await page.getByRole("link", { name: "heartbeat", exact: true }).click();
+    await page.getByRole("button", { name: "Add favorite" }).click();
+    await page.getByRole("button", { name: "Remove favorite" }).waitFor();
+    await page.waitForFunction(() => Object.keys(localStorage).some(key => key.includes(".favorites.") && localStorage.getItem(key).includes("heartbeat")));
+    await page.reload();
+    await page.locator('.app-shell[data-interactive="true"] .bookmark[aria-pressed=true]').waitFor();
+    await page.keyboard.press("Control+k");
+    await page.locator(".pinned-job").filter({ hasText: "heartbeat" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Remove favorite" }).click();
+    await page.getByRole("button", { name: "Add favorite" }).waitFor();
+});
+
 test("read-only browser never offers writes or a disabled event log", { timeout: 60000 }, async t => {
     const server = await start(t, embedded, {
         ASPNETCORE_ENVIRONMENT: "Development", Dashboard__ReadOnly: "true", Dashboard__Logs__Enabled: "false"
@@ -290,8 +322,8 @@ test("standalone viewer isolates credentials and groups Quartz 3 and 4 APIs by a
     assert.equal((await fetch(second + "/quartz-api/schedulers")).status, 401);
     const server = await start(t, "Samples/Standalone/bin/Release/net11.0/QuartzSupervisor.Standalone.dll", {
         Port: "0", AllowControl: "true",
-        Apis__alpha__Url: first + "/quartz-api", Apis__alpha__Token: "sample-alpha-guard",
-        Apis__beta__Url: second + "/quartz-api", Apis__beta__Token: "sample-beta-guard", Apis__beta__ReadOnly: "true"
+        Apis__alpha__Url: first + "/quartz-api", Apis__alpha__Environment: "Staging", Apis__alpha__Token: "sample-alpha-guard",
+        Apis__beta__Url: second + "/quartz-api", Apis__beta__Environment: "Production", Apis__beta__Token: "sample-beta-guard", Apis__beta__ReadOnly: "true"
     });
     assert.equal((await fetch(server, { headers: { Origin: "https://foreign.invalid" } })).status, 403);
     const page = await open(t, server + "/quartz-supervisor/");
@@ -300,6 +332,11 @@ test("standalone viewer isolates credentials and groups Quartz 3 and 4 APIs by a
     assert.equal(await links.count(), 2);
     assert.equal(await links.first().innerText(), await links.last().innerText());
     assert.doesNotMatch(await page.content(), /sample-(alpha|beta)-guard|never-export-this/);
+    await page.getByRole("combobox", { name: "Environment" }).selectOption("Production");
+    await page.waitForFunction(() => document.querySelectorAll(".source-link").length === 1);
+    assert.match(await page.locator(".source-row").innerText(), /beta/);
+    await page.getByRole("combobox", { name: "Environment" }).selectOption("");
+    await page.waitForFunction(() => document.querySelectorAll(".source-link").length === 2);
     // Keep an independent monitoring circuit on the directory during a command.
     const monitor = await browsers.get(t).newPage();
     await monitor.goto(server + "/quartz-supervisor/");

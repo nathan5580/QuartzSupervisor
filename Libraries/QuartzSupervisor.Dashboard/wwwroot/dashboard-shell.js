@@ -143,3 +143,25 @@ window.quartzSupervisorWatchChart = (plot, component) => {
   });
   observer.observe(plot);
 };
+
+window.quartzSupervisorFocusRuns = () => {
+  const title = document.getElementById("run-history");
+  title?.focus({ preventScroll: true });
+  title?.scrollIntoView({ block: "start" });
+};
+
+window.quartzSupervisorFavorites = {
+  read(key) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw || raw.length > 200000) return [];
+      const list = JSON.parse(raw);
+      return Array.isArray(list) ? list.filter(x => x && x.kind === "job" &&
+        [x.scheduler, x.group, x.name].every(v => typeof v === "string")).slice(0, 30) : [];
+    } catch { return []; }
+  },
+  write(key, entries) {
+    try { localStorage.setItem(key, JSON.stringify(entries)); }
+    catch { /* The circuit still holds the favorites when storage is disabled. */ }
+  }
+};

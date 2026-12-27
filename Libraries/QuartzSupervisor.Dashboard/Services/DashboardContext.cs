@@ -53,10 +53,14 @@ public sealed class DashboardContext
         }
     }
 
-    public bool ShowDirectory => Page == "schedulers" || (Page.Length == 0 && Schedulers.Count > 1
+    internal bool IsInsights => Page == "insights";
+    internal string EnvironmentOf(SchedulerSummary scheduler) => scheduler.Api is null ? "Local" :
+        _options.Management.Apis.FirstOrDefault(a => a.Name == scheduler.Api)?.Environment ?? "Remote";
+
+    public bool ShowDirectory => Page == "schedulers" || ((Page.Length == 0 || IsInsights) && Schedulers.Count > 1
         && !QueryHelpers.ParseQuery(new Uri(_navigation.Uri).Query).ContainsKey("scheduler"));
 
-    public string ActiveSection => ShowDirectory ? "schedulers" : Page switch
+    public string ActiveSection => IsInsights ? "insights" : ShowDirectory ? "schedulers" : Page switch
     {
         "job" => "jobs",
         "trigger" => "triggers",

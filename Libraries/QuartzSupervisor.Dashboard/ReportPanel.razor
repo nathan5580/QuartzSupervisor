@@ -1,0 +1,214 @@
+@using System.Globalization
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject IJSRuntime JS
+@inject DashboardContext Context
+
+@{
+    var m = Data.Metrics;
+    var active = Data.Sources.Where(r => r.Overview is not null).ToArray();
+    var missing = Data.Sources.Where(r => r.Status == "Unavailable").ToArray();
+    var jobs = active.Sum(r => (long)r.Overview!.JobCount);
+    var late = active.Sum(r => r.Late);
+    var counts = Data.Intervals(_capacity);
+    var max = Math.Max(1, counts.Max(i => Value(i.Metrics)));
+}
+<div class="report">
+    <section class="health-strip" aria-label="Selected scheduler totals">
+        <div class="health-primary">
+            <span><DashboardIcon Name="pulse" />Running now</span>
+            <strong>@active.Sum(r => r.Running)</strong>
+            <small>@jobs jobs · @active.Sum(r => (long)r.Overview!.TriggerCount) triggers</small>
+        </div>
+        <div>
+            <span>Success rate</span>
+            <strong>@m.SuccessLabel</strong>
+            <small>@m.Succeeded succeeded · @m.Failed failed</small>
+        </div>
+        <div>
+            <span>Average duration</span>
+            <strong>@RunMetrics.Duration(m.Average)</strong>
+            <small>@RunMetrics.Duration(m.P95) p95</small>
+        </div>
+        <div class="health-incidents" data-alert="@(late + missing.Length + m.Failed > 0 ? "yes" : "no")">
+            <span>Needs attention</span>
+            <strong>@m.Failed <em>failed runs</em></strong>
+            <small title="Eligible triggers more than one minute past their next fire time">@late late triggers · @missing.Length offline</small>
+        </div>
+    </section>
+    @if (missing.Length != 0)
+    {
+        <p class="notice notice-error" role="status">Excluded from statistics · @string.Join(", ", missing.Select(r => r.Scheduler.Name.TrimEnd('/')))</p>
+    }
+    <section class="trend report-plot" aria-label="Execution trends">
+        <div class="trend-heading">
+            <div class="metrics" role="group" aria-label="Trend metric">
+                @foreach (var metric in (Analyze ? new[] { "Runs", "p50", "p95", "p99", "Success" } : new[] { "Runs", "p95" }))
+                {
+                    <button aria-pressed="@Pressed(_metric == metric)" @onclick="() => _metric = metric">
+                        @if (metric == "Runs") { <strong>@m.Count@(Data.Partial ? "+" : "")</strong> }
+                        @metric
+                    </button>
+                }
+            </div>
+            @if (_metric == "Runs")
+            {
+                <div class="trend-legend">
+                    <span class="succeeded">@m.Succeeded completed</span><span class="unsuccessful">@m.Failed failed</span>
+                    @if (m.Other > 0) { <span class="other-results">@m.Other other</span> }
+                    <span class="in-flight">@m.Running running</span>
+                </div>
+            }
+            else
+            {
+                <strong class="metric-readout">@(_metric == "Success" ? m.SuccessLabel : RunMetrics.Duration(Percentile(m)))</strong>
+            }
+            @if (!Analyze)
+            {
+                <a class="text-action" href="@Context.Url("insights", "")">Explore insights <DashboardIcon Name="next" /></a>
+            }
+        </div>
+        <div class="trend-plot" @ref="_plot" role="group" aria-label="Filter runs by time">
+            @for (int i = 0; i < counts.Length; i++)
+            {
+                var bucket = counts[i];
+                var values = bucket.Metrics;
+                var text = $"{When(bucket.Start)} – {When(bucket.End)} UTC · {values.Count} runs · {values.Failed} failed · " +
+                    (_metric == "Success" ? values.SuccessLabel + " succeeded" : $"{(_metric == "Runs" ? "p95" : _metric)} {RunMetrics.Duration(Percentile(values))}");
+                var position = i < counts.Length / 3 ? "start" : i >= counts.Length * 2 / 3 ? "end" : "center";
+                <button class="trend-slot" disabled="@(values.Count == 0)" aria-label="@text" data-position="@position"
+                        @onclick="() => Select(bucket)">
+                    <span class="stack">
+                        @if (_metric == "Runs")
+                        {
+                            <span class="succeeded" style="@Height(values.Succeeded, max)"></span>
+                            <span class="unsuccessful" style="@Height(values.Failed, max)"></span>
+                            <span class="other-results" style="@Height(values.Other, max)"></span>
+                            <span class="in-flight" style="@Height(values.Running, max)"></span>
+                        }
+                        else
+                        {
+                            <span class="@(_metric == "Success" ? "succeeded" : "latency")" style="@Height(Value(values), _metric == "Success" ? 100 : max)"></span>
+                        }
+                    </span>
+                    <span class="chart-tip" aria-hidden="true">@text</span>
+                </button>
+            }
+        </div>
+        <div class="trend-axis"><span>@When(Data.Start)</span><span>@When(Data.Start + (Data.End - Data.Start) / 2)</span><span>@When(Data.End) UTC</span></div>
+        @if (Data.Partial || Data.HistoryMissing)
+        {
+            <p class="help-text" role="status">@(Data.Partial ? "Sampled from the most recent runs within each scheduler’s limit. " : "")@(Data.HistoryMissing ? "Completion history is unavailable for one or more services." : "")</p>
+        }
+    </section>
+    @if (Analyze)
+    {
+        <InsightBreakdown Selected="ChooseRange" />
+    }
+    @if (Analyze || _range is not null)
+    {
+        var filtered = Filtered.ToArray();
+        <section class="report-history" aria-labelledby="run-history">
+            <div class="section-title">
+                <h2 id="run-history" tabindex="-1">Executions</h2>
+                @if (_range is { } range)
+                {
+                    <button class="button-secondary" @onclick="ClearRange">@When(range.Start) – @When(range.End) UTC <DashboardIcon Name="close" /></button>
+                }
+                <div class="filters" role="group" aria-label="Filter execution results">
+                    @foreach (var state in new[] { "All", "Running", "Failed", "Completed" })
+                    {
+                        <button aria-pressed="@Pressed(_filter == state)" @onclick="() => { _filter = state; _take = 10; }">@state</button>
+                    }
+                </div>
+            </div>
+            <input type="search" aria-label="Search observed executions" placeholder="Search observed jobs, groups and services" @bind="_search" @bind:event="oninput" maxlength="160" />
+            <div class="report-runs">
+                @foreach (var run in filtered.Take(_take))
+                {
+                    var url = Context.Url("execution", run.SchedulerName, new Dictionary<string, string?> { ["id"] = run.Id });
+                    <a href="@url" class="report-run" data-state="@run.Status" @key="(run.SchedulerName, run.Id)">
+                        <span class="row-title"><strong>@run.JobName</strong><small>@run.SchedulerName · @run.JobGroup</small></span>
+                        <span class="report-status">@run.Status</span>
+                        <span>@DashboardTime.Duration((run.CompletedUtc ?? DateTimeOffset.UtcNow) - run.StartedUtc)</span>
+                        <time>@run.StartedUtc.UtcDateTime.ToString("dd MMM HH:mm:ss") UTC</time>
+                        <DashboardIcon Name="next" />
+                    </a>
+                }
+                @if (filtered.Length == 0) { <p class="quiet-empty">No observed runs match this filter.</p> }
+            </div>
+            @if (filtered.Length > _take)
+            {
+                <button class="button-secondary" @onclick="() => _take += 20">Show more · @_take of @filtered.Length</button>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    [CascadingParameter] private InsightData Data { get; set; } = default!;
+    [Parameter] public bool Analyze { get; set; }
+    private string _metric = "Runs", _filter = "All", _search = "";
+    private int _take = 10, _capacity = 10;
+    private (DateTimeOffset Start, DateTimeOffset End)? _range;
+    private TimeSpan? _span;
+    private ElementReference _plot;
+    private DotNetObjectReference<ReportPanel>? _observer;
+    private bool _focusHistory;
+
+    protected override void OnParametersSet()
+    {
+        var span = Data.End - Data.Start;
+        if (_span is { } prior && (prior - span).Duration() > TimeSpan.FromMinutes(1)) ClearRange();
+        _span = span;
+    }
+
+    private IEnumerable<DashboardExecution> Filtered => Data.Runs.Where(r =>
+        (_range is not { } range || r.StartedUtc >= range.Start && r.StartedUtc < range.End)
+        && (_filter == "All" || r.Status == _filter)
+        && (string.IsNullOrWhiteSpace(_search) || new[] { r.JobName, r.JobGroup, r.SchedulerName }.Any(x => x.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase))));
+
+    private void Select(RunInterval bucket) => ChooseRange((bucket.Start, bucket.End));
+    private void ChooseRange((DateTimeOffset Start, DateTimeOffset End) bucket)
+    {
+        _range = (bucket.Start, bucket.End == Data.End ? bucket.End.AddTicks(1) : bucket.End);
+        _filter = "All"; _take = 10; _search = ""; _focusHistory = true;
+    }
+    private void ClearRange() { _range = null; _take = 10; }
+    private string When(DateTimeOffset value) => value.UtcDateTime.ToString((Data.End - Data.Start).TotalHours > 24 ? "dd MMM HH:mm" :
+        (Data.End - Data.Start).TotalMinutes > 5 ? "HH:mm" : "HH:mm:ss", CultureInfo.InvariantCulture);
+    private static string Pressed(bool value) => value ? "true" : "false";
+    private double? Percentile(RunMetrics metrics) => _metric switch { "p50" => metrics.P50, "p99" => metrics.P99, _ => metrics.P95 };
+    private double Value(RunMetrics metrics) => _metric switch { "Runs" => metrics.Count, "Success" => metrics.Success ?? 0, _ => Percentile(metrics) ?? 0 };
+    private static string Height(double value, double max) =>
+        FormattableString.Invariant($"height:{100 * value / max:0.###}%;min-height:{(value > 0 ? 2 : 0)}px");
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                _observer = DotNetObjectReference.Create(this);
+                await JS.InvokeVoidAsync("quartzSupervisorWatchChart", _plot, _observer);
+            }
+            if (_focusHistory)
+            {
+                _focusHistory = false;
+                await JS.InvokeVoidAsync("quartzSupervisorFocusRuns");
+            }
+        }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+    }
+
+    [JSInvokable]
+    public void SetCapacity(int capacity)
+    {
+        var next = Math.Clamp(capacity, 5, 36);
+        if (_capacity == next) return;
+        _capacity = next;
+        StateHasChanged();
+    }
+    public void Dispose() => _observer?.Dispose();
+}

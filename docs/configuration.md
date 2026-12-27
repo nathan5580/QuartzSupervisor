@@ -2,6 +2,23 @@
 
 [Quick start](../README.md) · [Security](../SECURITY.md) · [Runnable examples](../Samples/)
 
+## Two lines for an authenticated host
+
+Call `builder.Services.AddQuartzSupervisor();` before building the app and `app.UseQuartzSupervisor();` after authentication and authorization. The mounted path defaults to `/quartz-supervisor/`. For a host that already maps assets and uses antiforgery, use `app.MapQuartzSupervisor();` instead. The longer method names from 0.2 remain available.
+
+```csharp
+builder.Services.AddQuartzSupervisor(o =>
+{
+    o.UseRoles().AllowAdministration();
+    o.AddApi("orders", "https://orders.example/quartz-api").Environment = "Production";
+    o.AddApi("stock", "https://stock.example/quartz-api").ReadOnly = true;
+});
+```
+
+`UseRoles()` restricts access to `viewer`, `operator`, `administrator` and `auditor`. All can inspect jobs. Operators can run and pause them. Administrators can also change definitions. Operators, administrators and auditors can inspect logs. Administrators and auditors can inspect command audit entries. Role checks and any additional configured policies both apply. Role names can be supplied as arguments or in `Roles`. The role profile alone leaves writes off.
+
+Use `AllowOperations("QuartzOps")` for operations only. Add `AllowAdministration("QuartzAdmin")` to allow changes to definitions. Both grants still require the appropriate policies and API permissions. Use `UseAuthorization("QuartzTeam")` for the overall access policy. `UseLiveUpdates(false)` switches the dashboard to periodic snapshots. `UseExecutionHistory(o => o.MaxEntriesPerScheduler = 2000)` configures the local Quartz history store.
+
 ## Give each operator the controls they need
 
 Use your existing browser authentication and the ordinary ASP.NET Core policy system. The following example assumes a cookie scheme named `Cookies`. Substitute the host’s existing scheme or omit `AuthenticationSchemes` to use its default.
@@ -17,7 +34,7 @@ builder.Services.AddAuthorization(policies =>
     policies.AddPolicy("QuartzLogs", p => p.RequireClaim("quartz-logs", "read"));
 });
 
-builder.Services.AddQuartzSupervisorDashboard(builder.Configuration.GetSection("Dashboard"));
+builder.Services.AddQuartzSupervisor(builder.Configuration.GetSection("Dashboard"));
 ```
 
 A corresponding `appsettings.json` section can configure the UI and one or more services. Remove `Apis` for local Quartz only. Configure the remote service credentials separately.
@@ -34,6 +51,7 @@ A corresponding `appsettings.json` section can configure the UI and one or more 
     "AdministerPolicy": "QuartzAdmin",
     "LogsPolicy": "QuartzLogs",
     "ReadOnly": false,
+    "AdministrationEnabled": true,
     "PageSize": 50,
     "MaxTimelineItems": 1000,
     "AuditCapacity": 500,
@@ -68,7 +86,9 @@ Use the usual double underscores for environment keys such as `Dashboard__Logs__
 | `OperatePolicy` | Requires view access. Allows start, standby, manual run, pause, resume, trigger error reset and node-local cancellation requests. |
 | `AdministerPolicy` | Also requires operate access. Allows creating and deleting jobs, changing trigger and calendar definitions, and viewing command audit entries. |
 | `LogsPolicy` | Gates the event journal and export independently of administration. Requires view access. |
-| `ReadOnly` | Blocks all writes, including bulk commands. Either the global flag or the API flag is enough. |
+| `AdministrationEnabled` | Defaults to false. Required for creation, editing and deletion. |
+| `AuditPolicy` | Independent read access to command history. By default administrators can view it when administration is enabled. |
+| `ReadOnly` | Defaults to true. Blocks all writes, including bulk commands. Either the global flag or the API flag is enough. |
 
 An omitted policy adds no role restriction. Map-level `RequireAuthorization` policies still apply. Use `ViewPolicy` for resource-aware scheduler restrictions. A global endpoint policy must also work during HTTP and SignalR authorization. The host owns session renewal, logout and revalidation of long-lived circuits. Known expired identities are rejected.
 
@@ -90,7 +110,7 @@ builder.Services.AddHttpClient("orders", client =>
 });
 // Add the host's DelegatingHandler here for short-lived service tokens.
 
-builder.Services.AddQuartzSupervisorDashboard(o =>
+builder.Services.AddQuartzSupervisor(o =>
 {
     o.AddApi("orders");
     o.ReadOnly = true;
@@ -172,7 +192,7 @@ Existing jobs are visible without a catalog. To allow new instances and run para
 using QuartzSupervisor.Dashboard;
 using QuartzSupervisor.Integration;
 
-builder.Services.AddQuartzSupervisorDashboard(builder.Configuration.GetSection("Dashboard"), o =>
+builder.Services.AddQuartzSupervisor(builder.Configuration.GetSection("Dashboard"), o =>
 {
     o.Management.JobTypes.Add(new DashboardJobType(
         "report", "Generate report", typeof(ReportJob).AssemblyQualifiedName!,

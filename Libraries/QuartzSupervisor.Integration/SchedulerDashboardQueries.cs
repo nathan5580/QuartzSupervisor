@@ -65,9 +65,11 @@ internal sealed class SchedulerDashboardQueries(DashboardBackend backend, Remote
         var scheduler = target.Native;
         var jobs = await scheduler.QueryJobs(new JobQuery { Take = 0, IncludeTotalCount = true }, ct).ConfigureAwait(false);
         var triggers = await scheduler.QueryTriggers(new TriggerQuery { Take = PagedQuery.All }, ct).ConfigureAwait(false);
+        var late = DateTimeOffset.UtcNow.AddMinutes(-1);
         return new(new(schedulerName, (await scheduler.GetStatus(ct).ConfigureAwait(false)).ToString()), jobs.TotalCount ?? 0, triggers.Items.Count,
             triggers.Items.Where(t => t.NextFireTimeUtc is not null && t.State is TriggerState.Normal or TriggerState.Executing or TriggerState.Blocked)
-                .OrderBy(t => t.NextFireTimeUtc).ThenBy(t => t.Key.Group, StringComparer.Ordinal).ThenBy(t => t.Key.Name, StringComparer.Ordinal).Take(5).Select(DashboardBackend.Summary).ToArray());
+                .OrderBy(t => t.NextFireTimeUtc).ThenBy(t => t.Key.Group, StringComparer.Ordinal).ThenBy(t => t.Key.Name, StringComparer.Ordinal).Take(5).Select(DashboardBackend.Summary).ToArray())
+        { LateTriggers = triggers.Items.Count(t => t.State is TriggerState.Normal or TriggerState.Blocked && t.NextFireTimeUtc < late) };
     }
     public async Task<DashboardPage<JobSummary>> GetJobsAsync(string schedulerName, string? nameFilter, int skip, CancellationToken ct, string? groupFilter = null, string? stateFilter = null)
     {

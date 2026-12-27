@@ -11,23 +11,23 @@ Keep the existing Quartz registration, hosted service and authentication. This e
 ```csharp
 using QuartzSupervisor.Dashboard;
 
-builder.Services.AddQuartzSupervisorDashboard(o => o.ReadOnly = true);
+builder.Services.AddQuartzSupervisor();
 
 var app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseQuartzSupervisorDashboard();
+app.UseQuartzSupervisor();
 app.Run();
 ```
 
-Open `/quartz-supervisor/`. Authentication is required by default. Configure operation and administration policies before enabling writes. If the application already maps static assets and uses antiforgery, call `app.MapQuartzSupervisorDashboard()` in place of the helper.
+Open `/quartz-supervisor/`. Authentication is required by default. Configure operation and administration policies before enabling writes. If the application already maps static assets and uses antiforgery, call `app.MapQuartzSupervisor()` in place of the helper.
 
 ## Connect several APIs
 
 Use the following registration in a central ASP.NET Core host. Each alias can use a separate named HTTP client for its service credentials.
 
 ```csharp
-builder.Services.AddQuartzSupervisorDashboard(o =>
+builder.Services.AddQuartzSupervisor(o =>
 {
     o.Path = "/ops/quartz";
     o.ReadOnly = true;

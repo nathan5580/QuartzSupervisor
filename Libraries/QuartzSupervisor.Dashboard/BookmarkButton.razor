@@ -1,0 +1,20 @@
+@implements IDisposable
+@inject DashboardContext Context
+@inject DashboardBookmarks Bookmarks
+@{
+    var pinned = Bookmarks.IsPinned(Job);
+    var label = pinned ? "Remove favorite" : Bookmarks.Full ? "30 favorites saved" : "Add favorite";
+}
+<button class="button-quiet bookmark" aria-pressed="@(pinned ? "true" : "false")" disabled="@(!pinned && Bookmarks.Full)"
+        title="Saved on this browser · Find favorites with Ctrl K or ⌘ K" @onclick="() => Bookmarks.ToggleAsync(Job)">
+    <DashboardIcon Name="star" />@label
+</button>
+
+@code {
+    [Parameter, EditorRequired] public string Group { get; set; } = "";
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    private DashboardMatch Job => new(Context.SchedulerName, "job", Group, Name);
+    protected override void OnInitialized() => Bookmarks.Changed += Changed;
+    private void Changed() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => Bookmarks.Changed -= Changed;
+}

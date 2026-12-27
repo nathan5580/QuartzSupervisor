@@ -133,7 +133,8 @@ internal sealed class Quartz3View
     internal DateTimeOffset Captured => _data.Captured;
     internal string Coverage => $"Quartz 3 connector. Up to 500 completions observed on this node since {_data.ObservedSince.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC.";
     internal DashboardOverview Overview() => new(new(_key, _data.Status), Jobs.Length, Triggers.Length,
-        Triggers.Where(t => t.NextFireTimeUtc is not null && t.State is "Normal" or "Blocked").OrderBy(t => t.NextFireTimeUtc).Take(5).ToArray());
+        Triggers.Where(t => t.NextFireTimeUtc is not null && t.State is "Normal" or "Blocked").OrderBy(t => t.NextFireTimeUtc).Take(5).ToArray())
+    { LateTriggers = Triggers.Count(t => t.State is "Normal" or "Blocked" && t.NextFireTimeUtc < Captured.AddMinutes(-1)) };
 
     internal SchedulerDetails Details(bool canOperate, string liveMode) => new(new(_key, _data.Status), _data.Node, _data.Version, _data.Store,
         _data.Persistent, _data.Clustered, _data.Concurrency, [new(_data.Node, _data.Status, null, true)],

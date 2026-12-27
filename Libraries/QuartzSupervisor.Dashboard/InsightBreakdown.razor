@@ -1,0 +1,165 @@
+@implements IDisposable
+@inject DashboardContext Context
+@inject ISchedulerDashboardQueries Queries
+
+@{
+    var ranked = Data.Runs.GroupBy(r => (r.SchedulerName, r.JobGroup, r.JobName))
+        .Select(g => (g.Key, Values: RunMetrics.From(g))).ToArray();
+    var slow = ranked.Where(r => r.Values.P95 is not null).OrderByDescending(r => r.Values.P95).Take(5).ToArray();
+    var failed = ranked.Where(r => r.Values.Failed > 0).OrderByDescending(r => r.Values.Failed).Take(5).ToArray();
+}
+<section class="report-compare" aria-label="Scheduler comparison">
+    <h2>Performance by scheduler</h2>
+    <div class="report-runs">
+        @foreach (var row in Data.Sources.Where(r => r.Overview is not null))
+        {
+            var results = RunMetrics.From(row.Runs.Where(r => r.StartedUtc >= Data.Start && r.StartedUtc <= Data.End));
+            <a href="@Context.Url("", row.Scheduler.Name)" class="report-run compare">
+                <span class="row-title"><strong>@row.Scheduler.NativeName</strong><small>@(row.Scheduler.Api is null ? "Local" : $"{row.Scheduler.Api} · {Context.EnvironmentOf(row.Scheduler)}")</small></span>
+                <span><small>Runs</small>@results.Count@(row.Partial ? "+" : "")</span>
+                <span><small>Success</small>@results.SuccessLabel</span>
+                <span><small>p95</small>@RunMetrics.Duration(results.P95)</span>
+                <span class="report-capacity">
+                    <small>Active / capacity</small>
+                    @row.Running / @(row.Capacity?.ToString() ?? "—")
+                    @if (row.Capacity is > 0)
+                    {
+                        <meter min="0" max="@row.Capacity" value="@Math.Min(row.Running, row.Capacity.Value)" aria-label="Occupancy for @row.Scheduler.Name"></meter>
+                    }
+                </span>
+                <DashboardIcon Name="next" />
+            </a>
+        }
+    </div>
+    <p class="help-text">Metrics use retained executions starting in the selected UTC window. Success compares completed and failed runs. Capacity reflects the connected node when available.</p>
+</section>
+<div class="analysis-grid">
+    @foreach (var byDuration in new[] { true, false })
+    {
+        var top = byDuration ? slow : failed;
+        <section>
+            <h2>@(byDuration ? "Slowest jobs" : "Failures by job")</h2>
+            <div class="ranking">
+                @if (top.Length == 0) { <p class="quiet-empty">@(byDuration ? "No finished runs in this window." : "No failures observed in this window.")</p> }
+                @foreach (var (key, metrics) in top)
+                {
+                    var value = byDuration ? RunMetrics.Duration(metrics.P95) + " p95" : $"{metrics.Failed} of {metrics.Count}";
+                    var ratio = byDuration ? metrics.P95 / Math.Max(1, top[0].Values.P95 ?? 0) : (double)metrics.Failed / top[0].Values.Failed;
+                    <a href="@Job(key.SchedulerName, key.JobGroup, key.JobName)">
+                        <span class="row-title"><strong>@key.JobName</strong><small>@key.SchedulerName · @key.JobGroup</small></span>
+                        <strong>@value</strong>
+                        <span class="rank-line" data-kind="@(byDuration ? "duration" : "failures")" style="@FormattableString.Invariant($"--ratio:{ratio:P2}").Replace(" ", "")"></span>
+                    </a>
+                }
+            </div>
+        </section>
+    }
+</div>
+<section class="activity-map">
+    <h2>Activity calendar</h2>
+    @if ((Data.End - Data.Start).TotalHours < 24)
+    {
+        <p class="help-text">Choose 24h or longer to compare activity by day and hour.</p>
+    }
+    else
+    {
+        var days = (Data.End.UtcDateTime.Date - Data.Start.UtcDateTime.Date).Days + 1;
+        var grouped = Data.Runs.GroupBy(r => (r.StartedUtc.UtcDateTime.Date, r.StartedUtc.UtcDateTime.Hour)).ToDictionary(g => g.Key, g => g.Count());
+        var peak = Math.Max(1, grouped.Values.DefaultIfEmpty().Max());
+        <div class="map-scroll" tabindex="0" role="region" aria-label="Runs by UTC day and hour">
+            <div class="heat-row"><span>UTC</span>@for (var hour = 0; hour < 24; hour++) { <span>@hour.ToString("00")</span> }</div>
+            @for (int i = 0; i < days; i++)
+            {
+                var day = Data.Start.UtcDateTime.Date.AddDays(i);
+                <div class="heat-row">
+                    <span>@day.ToString("dd MMM")</span>
+                    @for (int h = 0; h < 24; h++)
+                    {
+                        var count = grouped.GetValueOrDefault((day, h));
+                        var time = new DateTimeOffset(day.AddHours(h), TimeSpan.Zero);
+                        var target = (time, time.AddHours(1));
+                        var label = $"{time:dd MMM yyyy HH}:00 UTC · {count} runs";
+                        <button title="@label" aria-label="@label" disabled="@(count == 0)" data-outside="@(time > Data.End || time.AddHours(1) <= Data.Start ? "true" : null)"
+                            style="@FormattableString.Invariant($"--intensity:{(count == 0 ? 0 : 20 + count * 80d / peak):0.0}%")"
+                            @onclick="() => Selected.InvokeAsync(target)"></button>
+                    }
+                </div>
+            }
+        </div>
+        <p class="help-text">Darker cells mark more activity. Busiest hour · @grouped.Values.DefaultIfEmpty().Max() starts. Select an hour to inspect its runs.</p>
+    }
+</section>
+<section class="forecast">
+    <div class="section-title"><h2>Next hour</h2>
+        <button class="button-secondary" disabled="@_loading" @onclick="ForecastAsync"><DashboardIcon Name="calendar" />@(_loading ? "Calculating…" : "Preview schedule")</button>
+    </div>
+    @if (_scheduled is not null)
+    {
+        var groups = _scheduled.GroupBy(s => new DateTimeOffset(s.FireUtc.UtcTicks - s.FireUtc.UtcTicks % TimeSpan.TicksPerMinute, TimeSpan.Zero))
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Take(5).ToArray();
+        <p class="help-text">@_scheduled.Length projected starts from @_calculated.UtcDateTime.ToString("HH:mm:ss") UTC. These are the busiest minutes.@(_limited ? " Some forecasts were unavailable or reached their limit." : "")</p>
+        @foreach (var group in groups)
+        {
+            <details class="forecast-group">
+                <summary>@group.Key.ToString("HH:mm") UTC · @group.Count() scheduled</summary>
+                @foreach (var trigger in group.Take(40))
+                {
+                    <a href="@Job(trigger.SchedulerName, trigger.JobGroup, trigger.JobName)">@trigger.FireUtc.ToString("HH:mm:ss") · @trigger.SchedulerName · @trigger.JobName</a>
+                }
+                @if (group.Count() > 40) { <small>First 40 starts shown</small> }
+            </details>
+        }
+    }
+</section>
+
+@code {
+    [CascadingParameter] private InsightData Data { get; set; } = default!;
+    [Parameter] public EventCallback<(DateTimeOffset Start, DateTimeOffset End)> Selected { get; set; }
+    private readonly CancellationTokenSource _lifetime = new();
+    private ScheduledOccurrence[]? _scheduled;
+    private DateTimeOffset _calculated;
+    private bool _loading, _limited;
+    private string[] _selection = [];
+
+    protected override void OnParametersSet()
+    {
+        var current = Data.Sources.Where(r => r.Overview is not null).Select(r => r.Scheduler.Name).ToArray();
+        if (current.SequenceEqual(_selection)) return;
+        _selection = current;
+        _scheduled = null;
+    }
+    private string Job(string scheduler, string group, string name) =>
+        Context.Url("job", scheduler, new Dictionary<string, string?> { ["group"] = group, ["name"] = name });
+    private async Task ForecastAsync()
+    {
+        _loading = true;
+        var now = DateTimeOffset.UtcNow;
+        var selected = _selection;
+        var all = new System.Collections.Concurrent.ConcurrentBag<ScheduledOccurrence>();
+        var partial = 0;
+        var perSource = Math.Max(1, 10000 / Math.Max(1, selected.Length));
+        try
+        {
+            await Parallel.ForEachAsync(selected, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = _lifetime.Token },
+                async (name, ct) =>
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(10));
+                    try
+                    {
+                        var result = await Queries.GetTimelineAsync(name, now, now.AddHours(1), null, timeout.Token);
+                        foreach (var run in result.Scheduled.Take(perSource)) all.Add(run);
+                        if (result.Truncated || result.Scheduled.Count > perSource) Interlocked.Increment(ref partial);
+                    }
+                    catch (Exception) when (!ct.IsCancellationRequested) { Interlocked.Increment(ref partial); }
+                });
+            if (_selection != selected) return;
+            _scheduled = all.OrderBy(s => s.FireUtc).ToArray();
+            _calculated = now;
+            _limited = partial != 0;
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        finally { _loading = false; }
+    }
+    public void Dispose() { _lifetime.Cancel(); _lifetime.Dispose(); }
+}

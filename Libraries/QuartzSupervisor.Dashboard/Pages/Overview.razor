@@ -112,7 +112,10 @@ else
             <section class="activity" aria-labelledby="activity-heading">
                 <div class="section-title">
                     <h2 id="activity-heading">Activity</h2>
-                    <a class="text-action" href="@Context.Url("timeline")"><DashboardIcon Name="timeline" />Open timeline <DashboardIcon Name="next" /></a>
+                    <div class="analysis-links">
+                        <a class="text-action" href="@Context.Url("insights")"><DashboardIcon Name="pulse" />Insights</a>
+                        <a class="text-action" href="@Context.Url("timeline")"><DashboardIcon Name="timeline" />Open timeline <DashboardIcon Name="next" /></a>
+                    </div>
                 </div>
                 <ActivityChart Scheduler="@_scheduler" Captured="_captured" Recent="_recent" Running="_running" />
                 <div class="filters" role="group" aria-label="Filter activity">

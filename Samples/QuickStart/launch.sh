@@ -67,7 +67,7 @@ case "${1:-demo}" in
     DemoToken="$second" serve Quartz4Api Quartz4Api.dll --Port 0
     orders="$address/quartz-api"
     Apis__stock__Token="$first" Apis__orders__Token="$second" serve Standalone QuartzSupervisor.Standalone.dll \
-       --Port 0 --AllowControl true --Apis:stock:Url "$stock" --Apis:orders:Url "$orders" --Apis:orders:ReadOnly true
+       --Port 0 --AllowControl true --Apis:stock:Url "$stock" --Apis:stock:Environment Staging --Apis:orders:Url "$orders" --Apis:orders:Environment Production --Apis:orders:ReadOnly true
     unset first second
     ;;
   *) echo "bash launch.sh [demo|multi|viewer --help]"; exit 2 ;;

@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject DashboardContext Context
 @inject ISchedulerDashboardQueries Queries
+@inject DashboardBookmarks Bookmarks
 
 <dialog id="qs-finder" class="finder" aria-labelledby="finder-title">
     <h2 id="finder-title" class="sr-only">Search jobs, triggers and schedulers</h2>
@@ -13,6 +14,13 @@
     <div class="finder-list">
         @if (string.IsNullOrWhiteSpace(_query))
         {
+            @foreach (var entry in Bookmarks.Visible)
+            {
+                <a class="pinned-job" href="@Url(entry)">
+                    <DashboardIcon Name="star" />
+                    <span>@entry.Name<small>@entry.Scheduler / @entry.Group</small></span><small>Favorite</small>
+                </a>
+            }
             @if (Context.Schedulers.Count > 1)
             {
                 <a href="@Context.Url("schedulers", "")"><DashboardIcon Name="server" />All schedulers</a>
@@ -92,5 +100,11 @@
         }
     }
 
-    public void Dispose() => _pending?.Cancel();
+    protected override void OnInitialized() => Bookmarks.Changed += OnBookmarksChanged;
+    private void OnBookmarksChanged() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose()
+    {
+        Bookmarks.Changed -= OnBookmarksChanged;
+        _pending?.Cancel();
+    }
 }

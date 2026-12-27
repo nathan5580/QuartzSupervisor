@@ -41,6 +41,7 @@
                         @if (_operate) { <button class="button-secondary" disabled="@_acting" @onclick="() => RunAsync(job)" aria-label="@($"Run now · {job.Name} ({job.Group})")"><DashboardIcon Name="play" />Run now</button> }
                         <RowMenu Label="@($"More actions for {job.Name}")">
                             <a class="button-quiet" href="@JobUrl(job)">Details</a>
+                            <BookmarkButton Group="@job.Group" Name="@job.Name" />
                             @if (_operate && job.TriggerCount > 0) { <button class="button-secondary" disabled="@_acting" @onclick='() => BulkAsync(job.SchedulesPaused ? "resume" : "pause", job)'>@(job.SchedulesPaused ? "Resume" : "Pause")</button> }
                             @if (_admin) { <button class="button-danger" disabled="@_acting" @onclick='() => BulkAsync("delete", job)'>Delete…</button> }
                         </RowMenu>

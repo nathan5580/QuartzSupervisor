@@ -82,6 +82,7 @@ public static class QuartzSupervisorDashboardExtensions
         services.AddScoped<CircuitHandler>(provider => provider.GetRequiredService<DashboardCircuitIdentity>());
         services.Replace(ServiceDescriptor.Scoped<ISchedulerDashboardAccess, DashboardAccess>());
         services.AddScoped<DashboardContext>();
+        services.AddScoped<DashboardBookmarks>();
         return services;
     }
 

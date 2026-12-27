@@ -22,7 +22,7 @@ The connector is authenticated and read-only by default. Enabling control allows
 On a separate ASP.NET Core 10 or 11 host, install `QuartzSupervisor`, configure service credentials on the named client, and register the API alias with the dashboard.
 
 ```csharp
-builder.Services.AddQuartzSupervisorDashboard(o =>
+builder.Services.AddQuartzSupervisor(o =>
 {
     o.ReadOnly = true;
     o.AddApi("orders", "https://orders.example/quartz-api");

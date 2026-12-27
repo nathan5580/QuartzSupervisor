@@ -3,6 +3,7 @@
 @using Microsoft.JSInterop
 @inject IJSRuntime JS
 @inject DashboardContext Context
+@inject DashboardBookmarks Bookmarks
 @inject ISchedulerDashboardQueries Queries
 
 <div class="app-shell" data-interactive="@(RendererInfo.IsInteractive ? "true" : "false")">
@@ -23,6 +24,11 @@
                         <a href="@Context.Url(page, page == "schedulers" ? "" : null)" class="@(active ? "active" : null)"
                            aria-current="@(active ? "page" : null)">@label</a>
                     }
+                }
+                @if (Context.ShowDirectory)
+                {
+                    <a href="@Context.Url("schedulers", "")" class="@(!Context.IsInsights ? "active" : null)" aria-current="@(!Context.IsInsights ? "page" : null)">Schedulers</a>
+                    <a href="@Context.Url("insights", "")" class="@(Context.IsInsights ? "active" : null)" aria-current="@(Context.IsInsights ? "page" : null)">Insights</a>
                 }
             </nav>
             <div class="header-tools">
@@ -77,7 +83,7 @@
             {
                 <p class="access-mode"><span class="status-badge">Read-only</span> You can inspect this scheduler.</p>
             }
-            <div @key="Context.SchedulerName">@Body</div>
+            <div @key="(Context.SchedulerName, Context.ShowDirectory)">@Body</div>
             <QuickFind @key="Context.SchedulerName + Context.ShowDirectory" />
         }
     </div>
@@ -117,6 +123,7 @@
         try
         {
             _dark = await JS.InvokeAsync<bool>("quartzSupervisorTheme.isDark");
+            await Bookmarks.LoadAsync();
             StateHasChanged();
         }
         catch (JSDisconnectedException) { }

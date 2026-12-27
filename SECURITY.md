@@ -1,6 +1,6 @@
 # Security
 
-Quartz Supervisor can change real schedules and run application code. Keep browser sign-in, authorization, session revalidation and logout in the host. The extension requires authentication by default. **With no further policies, authenticated users have all available controls when writes are enabled.** Start with `ReadOnly = true` and configure the [policies](docs/configuration.md) before granting operations.
+Quartz Supervisor can change real schedules and run application code. Keep browser sign-in, authorization, session revalidation and logout in the host. The extension requires authentication and starts in read-only mode. Administration also requires explicit activation. **Before enabling writes, configure roles or operation policies.** Without these restrictions all authenticated users who pass the view checks can perform any enabled operations. See [access policies](docs/configuration.md).
 
 - Protect the page and its SignalR connection with the host's authentication scheme and access policy. The per-scheduler resource for queries and commands is the qualified name, such as `orders/Billing`. Administration also requires view and operate access. Use `LogsPolicy` for the feed and export.
 - An explicit `RequireAuthentication = false` permits anonymous access subject to any policies and read-only flags. The standalone viewer has no login, binds to loopback and starts read-only. Keep it on a trusted workstation. The embedded sample's Development mode, demo role header and temporary cookie are local fixtures.

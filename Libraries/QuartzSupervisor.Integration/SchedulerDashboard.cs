@@ -32,7 +32,11 @@ public sealed record TriggerSummary(string Group, string Name, string JobGroup, 
     public bool IsManualRun { get; init; }
     public string? ScheduleDescription { get; init; }
 }
-public sealed record DashboardOverview(SchedulerSummary Scheduler, int JobCount, int TriggerCount, IReadOnlyList<TriggerSummary> UpcomingTriggers);
+public sealed record DashboardOverview(SchedulerSummary Scheduler, int JobCount, int TriggerCount, IReadOnlyList<TriggerSummary> UpcomingTriggers)
+{
+    /// <summary>Eligible triggers whose next fire time is over one minute in the past.</summary>
+    public int LateTriggers { get; init; }
+}
 public sealed record DashboardMatch(string Scheduler, string Kind, string Group, string Name);
 public sealed record DashboardPage<T>(IReadOnlyList<T> Items, bool HasMore, int Skip, int PageSize);
 

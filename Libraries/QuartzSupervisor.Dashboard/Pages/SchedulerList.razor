@@ -6,11 +6,66 @@
 <main class="page directory" id="main-content" tabindex="-1">
     <header class="page-heading">
         <div>
-            <h1>Schedulers</h1>
-            <p class="page-description">@Summary</p>
+            <h1>@(Analyze ? "Insights" : "Schedulers")</h1>
+            <p class="page-description">@(Context.ShowDirectory ? Summary : Context.SchedulerName) · @_end.UtcDateTime.ToString("HH:mm:ss") UTC</p>
         </div>
         <button class="button-secondary" disabled="@_busy" @onclick="() => LoadAsync(true)"><DashboardIcon Name="refresh" />Refresh</button>
     </header>
+    <div class="report-filters">
+        @if (Context.ShowDirectory)
+        {
+            @if (Environments.Count() > 1)
+            {
+                <select @bind="_environment" aria-label="Environment">
+                    <option value="">All environments</option>
+                    @foreach (var value in Environments) { <option value="@value">@value</option> }
+                </select>
+            }
+            <details class="choose-sources">
+                <summary>@(_hidden.Count == 0 ? "All schedulers" : $"{Visible.Count()} selected")</summary>
+                <div>
+                    <button class="button-quiet" @onclick="() => _hidden.Clear()">Select all</button>
+                    @foreach (var row in _rows)
+                    {
+                        var name = row.Scheduler.Name;
+                        <label><input type="checkbox" checked="@(!_hidden.Contains(name))" @onchange="e => SelectSource(name, e.Value is true)" /> @name</label>
+                    }
+                </div>
+            </details>
+        }
+        else
+        {
+            <a class="text-action" href="@Context.Url()"><DashboardIcon Name="pulse" /> Overview</a>
+        }
+        <div class="filters" role="group" aria-label="Report period">
+            @foreach (var (value, label) in (Analyze ? new[] { (5, "5m"), (60, "1h"), (1440, "24h"), (10080, "7d"), (43200, "30d") }
+                : new[] { (5, "5m"), (60, "1h"), (1440, "24h") }))
+            {
+                <button aria-pressed="@(_fromDate is null && _minutes == value ? "true" : "false")" disabled="@_busy" @onclick="() => ChangeWindowAsync(value)">@label</button>
+            }
+        </div>
+        @if (Analyze)
+        {
+            <details class="custom-dates">
+                <summary>@(_fromDate is null ? "Custom dates" : $"{_fromDate:dd MMM} – {_end:dd MMM}")</summary>
+                <div>
+                    <label>From (UTC)<input type="date" @bind="_startDate" /></label>
+                    <label>Through (UTC)<input type="date" @bind="_endDate" /></label>
+                    <button class="button-primary" disabled="@_busy" @onclick="ApplyRangeAsync">Apply dates</button>
+                </div>
+            </details>
+        }
+    </div>
+    @if (_notice is not null) { <p class="notice notice-error" role="alert">@_notice</p> }
+    @if (!_busy || _rows.Any(r => r.Overview is not null))
+    {
+        var report = new InsightData(Visible, Start, _end);
+        <CascadingValue Value="report">
+            <ReportPanel Analyze="Analyze" />
+        </CascadingValue>
+    }
+    @if (!Analyze)
+    {
     <div class="directory-tools">
         <div class="search-pill">
             <DashboardIcon Name="search" />
@@ -23,7 +78,6 @@
             }
         </div>
     </div>
-    @if (_notice is not null) { <p class="notice notice-error" role="alert">@_notice</p> }
     <div class="source-list" aria-busy="@(_busy ? "true" : "false")">
         @foreach (var row in Visible)
         {
@@ -43,7 +97,7 @@
                         <a class="source-link" href="@Context.Url("", scheduler.Name)">@scheduler.NativeName</a>
                     }
                     else { <strong>@(scheduler.IsEndpoint ? scheduler.Api : scheduler.NativeName)</strong> }
-                    <small>@(scheduler.Api ?? "Local")@(scheduler.GatewayTarget is { } gateway ? " / " + gateway : "")@(scheduler.IsBridge ? " · Quartz 3" : "")@(scheduler.ReadOnly ? " · Read-only" : "")</small>
+                    <small>@(scheduler.Api ?? "Local")@(scheduler.Api is not null && Context.EnvironmentOf(scheduler) != "Remote" ? " · " + Context.EnvironmentOf(scheduler) : "")@(scheduler.GatewayTarget is { } gateway ? " / " + gateway : "")@(scheduler.IsBridge ? " · Quartz 3" : "")@(scheduler.ReadOnly ? " · Read-only" : "")</small>
                 </div>
                 <span class="status-badge" data-state="@row.Status"><span class="health-dot"></span>@row.Status</span>
                 @if (row.Error is not null)
@@ -67,18 +121,50 @@
             <p class="quiet-empty">@(Context.Schedulers.Count == 0 ? "No schedulers are available to this account." : "No schedulers match these filters.")</p>
         }
     </div>
+    }
+    else if (_busy) { <p class="quiet-empty" role="status">Reading execution history…</p> }
 </main>
 
 @code {
-    private sealed record SourceRow(SchedulerSummary Scheduler, DashboardOverview? Overview, int Running, string? Error)
+    [Parameter] public bool Analyze { get; set; }
+    private int _minutes = 60;
+    private DateTimeOffset _end = DateTimeOffset.UtcNow;
+    private DateTimeOffset? _fromDate, _toDate;
+    private DateTimeOffset Start => _fromDate ?? _end.AddMinutes(-_minutes);
+    private string _environment = "";
+    private readonly HashSet<string> _hidden = new(StringComparer.Ordinal);
+    private IEnumerable<SchedulerSummary> Sources => Context.ShowDirectory ? Context.Schedulers : Context.Schedulers.Where(s => s.Name == Context.SchedulerName);
+    private IEnumerable<string> Environments => _rows.Select(s => Context.EnvironmentOf(s.Scheduler)).Distinct().Order();
+    private void SelectSource(string name, bool enabled)
     {
-        public string Status => Scheduler.Status == "Empty" ? "Empty" : Error is not null ? "Unavailable" : Overview?.Scheduler.Status ?? Scheduler.Status;
+        if (enabled) _hidden.Remove(name); else _hidden.Add(name);
     }
+
+    private async Task ChangeWindowAsync(int minutes)
+    {
+        _minutes = minutes;
+        _fromDate = _toDate = null;
+        await LoadAsync(false);
+    }
+
+    private async Task ApplyRangeAsync()
+    {
+        if (!_startDate.HasValue || !_endDate.HasValue || _endDate < _startDate || _endDate.Value.DayNumber - _startDate.Value.DayNumber >= 92 ||
+            _endDate > DateOnly.FromDateTime(DateTime.UtcNow))
+        {
+            _notice = "Choose one to 92 calendar days ending no later than today.";
+            return;
+        }
+        _fromDate = new DateTimeOffset(_startDate.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        _toDate = new DateTimeOffset(_endDate.Value.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
+        await LoadAsync(false);
+    }
+    private DateOnly? _startDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-6)), _endDate = DateOnly.FromDateTime(DateTime.UtcNow);
 
     private readonly CancellationTokenSource _lifetime = new();
     private SourceRow[] _rows = [];
     private readonly HashSet<string> _changed = new(StringComparer.Ordinal);
-    private bool _busy = true, _reading;
+    private bool _busy = true, _reading, _reload;
     private string _search = "", _status = "All";
     private string? _notice;
     private string Summary
@@ -92,10 +178,11 @@
         }
     }
     private IEnumerable<SourceRow> Visible => _rows.Where(r => (_status == "All" || r.Status == _status)
-        && r.Scheduler.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+        && r.Scheduler.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)
+        && (_environment.Length == 0 || Context.EnvironmentOf(r.Scheduler) == _environment) && !_hidden.Contains(r.Scheduler.Name));
 
     protected override void OnInitialized() =>
-        _rows = Context.Schedulers.Select(s => new SourceRow(s, null, 0, s.Issue)).ToArray();
+        _rows = Sources.Select(s => new SourceRow(s, null, 0, s.Issue)).ToArray();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -114,7 +201,7 @@
 
     private async Task LoadAsync(bool discover, HashSet<string>? changes = null)
     {
-        if (_reading) return;
+        if (_reading) { _reload |= changes is null; return; }
         _reading = true;
         _busy = changes is null;
         var ct = _lifetime.Token;
@@ -124,10 +211,14 @@
             {
                 Context.UpdateSchedulers(await Queries.RefreshSchedulersAsync(ct));
                 var previous = _rows.ToDictionary(r => r.Scheduler.Name, StringComparer.Ordinal);
-                _rows = Context.Schedulers.Select(s => s.Issue is null && previous.TryGetValue(s.Name, out var existing)
+                _rows = Sources.Select(s => s.Issue is null && previous.TryGetValue(s.Name, out var existing)
                     ? existing with { Scheduler = s } : new SourceRow(s, null, 0, s.Issue)).ToArray();
             }
 
+            _end = _toDate is { } fixedEnd && fixedEnd < DateTimeOffset.UtcNow ? fixedEnd : DateTimeOffset.UtcNow;
+            var start = Start;
+            var end = _end;
+            var limit = Math.Clamp(10000 / Math.Max(1, _rows.Length), 20, Analyze ? 1000 : 150);
             var sources = _rows.Select(r => r.Scheduler).ToArray();
             var updatedAt = Environment.TickCount64 - 200;
             var indexes = Enumerable.Range(0, sources.Length).Where(i => changes is null || changes.Contains(sources[i].Name));
@@ -136,19 +227,7 @@
             {
                 var scheduler = sources[index];
                 if (scheduler.Issue is not null) return;
-                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-                timeout.CancelAfter(TimeSpan.FromSeconds(6));
-                SourceRow result;
-                try
-                {
-                    var overview = await Queries.GetOverviewAsync(scheduler.Name, timeout.Token);
-                    var running = await Queries.GetRunningAsync(scheduler.Name, timeout.Token);
-                    result = new(scheduler, overview, running.Count, null);
-                }
-                catch (Exception) when (!token.IsCancellationRequested)
-                {
-                    result = new(scheduler, null, 0, "Could not read this scheduler. Check access and refresh.");
-                }
+                var result = await SourceRow.LoadAsync(Queries, scheduler, start, end, limit, Analyze, token);
                 // Make ready targets usable even if another API is still waiting for its timeout.
                 await InvokeAsync(() =>
                 {
@@ -164,6 +243,11 @@
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception) { _rows = []; _notice = "Could not refresh the scheduler list."; }
         finally { _busy = _reading = false; }
+        if (_reload && !ct.IsCancellationRequested)
+        {
+            _reload = false;
+            await LoadAsync(true);
+        }
     }
 
     private async Task PollAsync()
