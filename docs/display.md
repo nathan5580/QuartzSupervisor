@@ -44,6 +44,12 @@ The supported defaults are `en`, `fr`, `de`, `lb` and `auto`. The latter follows
 
 The language choice uses a path-scoped preference cookie. A language change reloads the page after confirmation, so save edits first. Theme, density and job shortcuts use local browser storage. Settings are scoped to this mount and a hash of the available browser identity. Anonymous visitors in the same browser profile share preferences. Avoid shared anonymous workstations when job names are confidential.
 
+## Read the first screen
+
+The scheduler header shows its state and the last update in UTC. The next task opens its job, and the calendar link below opens the trigger. Select **Running** to see progress or **Failed in 24h** to investigate a failure. The chart's period changes the bars independently of the 24-hour failure filter.
+
+On a tablet the schedule sits beside activity. On a phone, expand **Up next** to see the rest of the schedule. Tap **Filters** in the multi-API view to choose services or isolate those that need attention. Short screens put the time and job side by side. Compact mode also reduces row spacing on larger screens.
+
 ## Build a schedule
 
 1. Open a job, select **Add trigger** and supply a name. You can also start from **Triggers**, choose **Create trigger** and select **Browse jobs**. Search and choose an existing job to fill both the name and group without leaving your draft. Definition editing requires administration access.

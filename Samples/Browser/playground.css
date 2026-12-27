@@ -1,6 +1,6 @@
 /* The simulation imports the dashboard styles during packaging. */
 svg { width: 18px; height: 18px; flex: none; }
-#language, #api { width: auto; min-height: 40px; font-size: 13px; border-radius: 999px; padding: 8px 14px; }
+#language, #api { width: auto; min-height: 40px; font-size: 13px; border-radius: 999px; padding: 8px 28px 8px 14px; }
 #reset { color: var(--ink); background: #7cdafa; }
 #demo-label { color: #a4f5d8; background: #13382f; }
 .overview-grid { gap: 12px; }
@@ -39,7 +39,7 @@ footer a { color: var(--muted); padding-block: 8px; }
     button.signal-row:hover { background-color: var(--surface-subtle); }
     button.poster-job:not(:disabled):hover { text-decoration: underline; }
 }
-@media (max-width: 960px) {
+@media (max-width: 745px) {
     .overview-grid { grid-template-columns: minmax(0, 1fr); gap: 6px; }
     #jobs-title { display: none; }
     #show-jobs { display: inline-flex; padding: 6px 0; min-height: 38px; background: transparent; }
@@ -51,7 +51,7 @@ footer a { color: var(--muted); padding-block: 8px; }
 }
 @media (max-width: 640px) {
     .app-header .header-inner { flex-wrap: nowrap; }
-    #language, #api { padding-inline: 9px; }
+    #language, #api { padding-left: 9px; }
     .repo { padding: 6px 10px; min-height: 38px; }
     .repo svg { display: none; }
     .page-heading { gap: 9px; margin-bottom: 10px; }
@@ -76,7 +76,7 @@ footer a { color: var(--muted); padding-block: 8px; }
     .page .activity-filters button { padding-inline: 6px; }
 }
 
-@media (min-width: 961px) and (max-height: 820px) {
+@media (min-width: 746px) and (max-height: 820px) {
     .overview-grid { gap: 8px; }
     .overview-grid .next-poster { padding: 17px 20px; min-height: 185px; gap: 6px; }
     .next-poster .poster-clock time { font-size: clamp(40px, 4vw, 52px); }

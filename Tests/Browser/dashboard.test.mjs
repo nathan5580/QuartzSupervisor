@@ -144,6 +144,13 @@ test("the first viewport shows controls, the next job, the chart and actual acti
     assert.ok(await visible(".signal-row") >= 2);
     assert.ok(await visible(".run-row") >= 1);
     assert.doesNotMatch(await page.locator(".countdown").innerText(), /undefined|NaN/);
+    for (const [width, height] of [[900, 768], [768, 1024], [680, 768], [375, 667]]) {
+        await page.setViewportSize({ width, height });
+        assert.equal(await visible(".poster-job"), 1, "next job at " + width);
+        assert.equal(await visible(".overview .trend"), 1, "trend at " + width);
+        assert.ok(await visible(".run-row") >= 1, "activity at " + width);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    }
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await visible(".poster-job"), 1);
     assert.equal(await visible(".overview .trend"), 1);
@@ -296,12 +303,19 @@ test("per-profile languages, theme and compact view work behind a host prefix", 
     assert.equal(await page.locator(".brand-name").innerText(), "Production");
     assert.equal(await page.locator(".brand-symbol").getAttribute("src"), "/portal/_content/QuartzSupervisor/quartz-mark.svg");
     assert.equal(await page.locator(".primary-nav .active").innerText(), "Accueil");
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [430, 641, 961, 1024, 375]) {
+        await page.setViewportSize({ width, height: 812 });
+        const fits = await page.locator(".primary-nav").evaluate(nav => nav.scrollWidth <= nav.clientWidth + 1);
+        assert.equal(fits, true, "French navigation at " + width);
+    }
     await page.getByRole("link", { name: "Tâches", exact: true }).click();
     await page.locator("#jobs-state").selectOption("Paused");
     await page.waitForURL(/state=Paused/);
     await page.locator("#open-display").click();
     assert.equal(await page.locator("#qs-display nav a").count(), 1);
     assert.equal(await page.locator("#qs-display nav a").getAttribute("href"), "/portal/help");
+    assert.ok((await page.locator("#display-language").boundingBox()).height >= 36);
     await page.locator("#display-density").selectOption("compact");
     await page.locator("#display-theme").selectOption("system");
     await page.locator("#display-apply").click();
@@ -522,6 +536,16 @@ test("standalone viewer isolates credentials and groups Quartz 3 and 4 APIs by a
     await page.locator('.source-list[aria-busy="false"] .source-link').first().waitFor();
     const links = page.locator(".source-link");
     assert.equal(await links.count(), 2);
+    await page.evaluate(() => document.fonts.ready);
+    for (const [width, height] of [[768, 1024], [390, 844]]) {
+        await page.setViewportSize({ width, height });
+        const rows = await page.locator(".source-row").evaluateAll(items => items.filter(item => {
+            const box = item.getBoundingClientRect();
+            return box.height > 0 && box.top >= 0 && box.bottom <= innerHeight;
+        }).length);
+        assert.equal(rows, 2, "both services at " + width);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
     // Two services can expose the same native name. Their visible links must stay distinct.
     assert.deepEqual(await links.allInnerTexts(), ["alpha / DefaultQuartzScheduler", "beta / DefaultQuartzScheduler"]);
     assert.doesNotMatch(await page.content(), /sample-(alpha|beta)-guard|never-export-this/);

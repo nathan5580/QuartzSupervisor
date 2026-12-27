@@ -3,6 +3,7 @@
 ## 1.0.0-rc.1 · release candidate
 
 - Protect operations with the administration policy when it is the only configured write policy. A separate operator policy or role preset still grants narrower access.
+- Keep the next job, chart and recent runs together on tablets and short phones. Give selection controls consistent touch targets in WebKit.
 - Keep schedule settings, next runs and real execution history together. Job and trigger details share a responsive layout.
 - Look up a job inside a new trigger draft. Review proposed changes and projected dates side by side, with calendar exclusions, daylight saving warnings and simultaneous starts.
 - Distinguish scheduler health from running jobs across the four interface languages. Use the same language in the local samples.

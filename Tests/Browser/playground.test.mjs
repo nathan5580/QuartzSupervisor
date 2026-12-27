@@ -24,6 +24,7 @@ for (const engine of [chromium, webkit]) {
         await page.context().setOffline(true);
         assert.equal(await page.locator("html").getAttribute("lang"), "fr");
         assert.equal(await page.locator("#demo-label").innerText(), "Simulation");
+        assert.ok((await page.locator("#api").boundingBox()).height >= 36);
         assert.equal(await page.locator(".signal-row:visible").count(), 6);
         await page.locator('#api').selectOption("orders");
         assert.equal(await page.locator(".signal-row:visible").count(), 3);
@@ -48,6 +49,10 @@ for (const engine of [chromium, webkit]) {
             for (const width of [320, 390, 768, 1024, 1366]) {
                 await page.setViewportSize({ width, height: 844 });
                 assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), language + " " + width);
+                if (width >= 375) {
+                    const row = await page.locator(".run-row").first().boundingBox();
+                    assert.ok(row.y + row.height <= 844, "first run at " + language + " " + width);
+                }
             }
         }
         await page.setViewportSize({ width: 390, height: 844 });
