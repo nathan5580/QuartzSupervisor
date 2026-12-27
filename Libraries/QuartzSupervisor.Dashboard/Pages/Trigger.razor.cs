@@ -31,7 +31,9 @@ public partial class Trigger : IDisposable
     private TriggerDefinition _draft = new();
     private TriggerDefinition? _before, _review;
     private DateTime? _start, _end;
-    private (string Scheduler, string? Group, string? Name, bool Create)? _identity;
+    private (string Scheduler, string? Group, string? Name, bool Create, string? JobGroup, string? JobName)? _identity;
+    private ElementReference _reviewHeading, _nameField;
+    private bool _focusDraft, _focusReview, _moreSettings;
     private bool _loading, _acting, _operate, _admin, _editing;
     private string? _error, _message;
     private int _request;
@@ -41,14 +43,14 @@ public partial class Trigger : IDisposable
     protected override Task OnParametersSetAsync() => LoadAsync();
     private async Task LoadAsync()
     {
-        var identity = (Context.SchedulerName, Group, Name, Create);
+        var identity = (Context.SchedulerName, Group, Name, Create, JobGroup, JobName);
         var changed = _identity != identity;
         if (changed)
         {
             _identity = identity; _trigger = null; _before = _review = null; _preview = [];
             _draft = new() { JobGroup = JobGroup ?? "DEFAULT", JobName = JobName ?? "" };
             _editing = Create; _operate = _admin = false; _message = null; _start = _end = null;
-            _history = null; _running = [];
+            _history = null; _running = []; _focusDraft = _focusReview = _moreSettings = false;
         }
         var request = ++_request;
         if (string.IsNullOrEmpty(identity.SchedulerName)) return;
@@ -66,24 +68,50 @@ public partial class Trigger : IDisposable
             _operate = operate; _admin = admin; _trigger = trigger; _calendars = calendars;
             _history = history;
             _running = trigger is null ? [] : running.Where(x => x.TriggerGroup == trigger.Summary.Group && x.TriggerName == trigger.Summary.Name).ToArray();
-            if (!Create && trigger is null) _error = "Trigger not found. It may have completed or been removed; return to Triggers.";
+            if (!Create && trigger is null) _error = L["Trigger not found. It may have finished or been removed."];
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception ex)
         {
             if (request != _request) return;
-            _error = $"Trigger unavailable. {DashboardErrors.Describe(ex)}";
+            _error = L.Format("Trigger unavailable. {0}", L[DashboardErrors.Describe(ex)]);
             _operate = _admin = false;
             _trigger = null; _history = null; _running = []; _calendars = [];
         }
         finally { if (request == _request) _loading = false; }
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_editing || !_admin || _acting) return;
+        if (_focusReview && _review is not null)
+        {
+            _focusReview = false;
+            await _reviewHeading.FocusAsync();
+        }
+        else if (_focusDraft && _review is null)
+        {
+            _focusDraft = false;
+            await _nameField.FocusAsync();
+        }
+    }
+
+    private void UseJob(JobSummary job)
+    {
+        if (!Create || _acting || _review is not null) return;
+        _draft.JobGroup = job.Group;
+        _draft.JobName = job.Name;
+    }
+    private void BackToDraft()
+    {
+        _review = null;
+        _focusDraft = true;
     }
     private void BeginEdit()
     {
         if (_trigger is null || !_trigger.Editable) return;
         _before = Copy(_trigger.Definition); _draft = Copy(_trigger.Definition);
         _start = _draft.StartUtc?.UtcDateTime; _end = _draft.EndUtc?.UtcDateTime;
-        _review = null; _preview = []; _editing = true; _error = _message = null;
+        _review = null; _preview = []; _editing = true; _moreSettings = true; _error = _message = null;
     }
     private void CancelEdit() { _editing = false; _review = null; _preview = []; }
     private void KindChanged() { _draft.Misfire = "SmartPolicy"; _review = null; _preview = []; }
@@ -109,17 +137,17 @@ public partial class Trigger : IDisposable
                 catch (Exception ex) when (ex is not UnauthorizedAccessException && !_lifetime.IsCancellationRequested) { }
             }
             if (identity != _identity || scheduler != Context.SchedulerName || _lifetime.IsCancellationRequested) return;
-            _review = review; _preview = preview; _comparison = comparison;
+            _review = review; _preview = preview; _comparison = comparison; _focusReview = true;
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (identity == _identity) _error = $"Schedule could not be previewed: {DashboardErrors.Describe(ex)} Correct the fields and preview again."; }
+        catch (Exception ex) { if (identity == _identity) _error = L.Format("Could not preview the schedule. {0} Check the fields and try again.", L[DashboardErrors.Describe(ex)]); }
         finally { _acting = false; }
     }
     private Task SaveAsync() => ActAsync(async scheduler =>
     {
         var review = _review ?? throw new InvalidOperationException("Preview and review the schedule before saving.");
         await Commands.SaveTriggerAsync(scheduler, review, !Create, _lifetime.Token);
-        if (scheduler != Context.SchedulerName) return;
+        if (scheduler != Context.SchedulerName || review != _review) return;
         _editing = false; _review = null;
         if (Create) Navigation.NavigateTo(EntityUrl("trigger", review.Group, review.Name));
     }, "Schedule saved. The next fire time reflects Quartz state.");
@@ -130,12 +158,12 @@ public partial class Trigger : IDisposable
         else await Commands.PauseTriggerAsync(scheduler, trigger.Summary.Group, trigger.Summary.Name, _lifetime.Token);
     }, "Trigger state updated.");
     private Task ResetAsync() => ActAsync(scheduler => Commands.ResetTriggerAsync(scheduler, _trigger!.Summary.Group, _trigger.Summary.Name, _lifetime.Token),
-        "Error state reset. Quartz will reevaluate the trigger; inspect the job history if it fails again.");
+        "Error state reset. Quartz will reevaluate the trigger. Check the history if it fails again.");
     private async Task DeleteAsync()
     {
         if (_trigger is null || _acting) return;
         var trigger = _trigger.Summary; var scheduler = Context.SchedulerName;
-        if (!await JS.ConfirmAsync($"Delete {trigger.Group} / {trigger.Name}?", $"This permanently removes the trigger from {scheduler}. Its job is also removed if it is non-durable and has no other triggers.", "Delete trigger", true)
+        if (!await JS.ConfirmAsync(L.Format("Delete {0}?", $"{trigger.Group} / {trigger.Name}"), L.Format("This permanently removes the trigger from {0}. Its job is also removed if it is non-durable and has no other triggers.", scheduler), L["Delete trigger"], true)
             || scheduler != Context.SchedulerName || _lifetime.IsCancellationRequested) return;
         await ActAsync(async selected =>
         {
@@ -151,10 +179,10 @@ public partial class Trigger : IDisposable
         try
         {
             await command(scheduler);
-            if (identity == _identity && scheduler == Context.SchedulerName) { _message = message; await LoadAsync(); }
+            if (identity == _identity && scheduler == Context.SchedulerName) { _message = L[message]; await LoadAsync(); }
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (identity == _identity) _error = $"Action failed. {DashboardErrors.Describe(ex)} Your draft has been kept. For a revision conflict, cancel editing, refresh, and reapply your changes."; }
+        catch (Exception ex) { if (identity == _identity) _error = L.Format("Action failed. {0} Your draft was kept. If the schedule changed, close the editor, refresh and reapply your changes.", L[DashboardErrors.Describe(ex)]); }
         finally { _acting = false; }
     }
     private string EntityUrl(string page, string group, string name) => Context.Url(page, query: new Dictionary<string, string?> { ["group"] = group, ["name"] = name });
@@ -180,14 +208,14 @@ public partial class Trigger : IDisposable
         Misfire = value.Misfire,
         Revision = value.Revision
     };
-    private static IReadOnlyList<(string Label, string Value)> Configuration(TriggerDefinition value) =>
+    private IReadOnlyList<(string Label, string Value)> Configuration(TriggerDefinition value) =>
     [
-        ("Trigger", $"{value.Group} / {value.Name}"), ("Job", $"{value.JobGroup} / {value.JobName}"), ("Kind", value.Kind),
+        ("Trigger", $"{value.Group} / {value.Name}"), ("Job", $"{value.JobGroup} / {value.JobName}"), ("Kind", value.Kind == "Simple" ? L["Simple interval"] : L[value.Kind]),
         ("Description", value.Description ?? "—"),
-        ("Schedule", value.Kind == "Cron" ? value.CronExpression : value.Kind == "Once" ? "Once" : value.Kind == "Simple" ? $"Every {value.IntervalSeconds.ToString(CultureInfo.InvariantCulture)} seconds; repeats {(value.RepeatCount == -1 ? "forever" : value.RepeatCount.ToString(CultureInfo.InvariantCulture))}" : "Unsupported native schedule"),
-        ("Time zone", value.Kind == "Cron" ? value.TimeZoneId : "UTC (absolute elapsed time)"), ("Start", Time(value.StartUtc)),
-        ("End", value.EndUtc is null ? "No end" : Time(value.EndUtc)), ("Priority", value.Priority.ToString(CultureInfo.InvariantCulture)),
-        ("Calendar", value.CalendarName ?? "None"), ("Misfire policy", value.Misfire)
+        ("Schedule", value.Kind == "Cron" ? value.CronExpression : value.Kind == "Once" ? L["Once"] : value.Kind == "Simple" ? L.Format("Interval {0} s · repeats {1}", value.IntervalSeconds, value.RepeatCount == -1 ? L["forever"] : value.RepeatCount.ToString(L.Culture)) : L["Unsupported native schedule"]),
+        ("Time zone", value.Kind == "Cron" ? value.TimeZoneId : L["UTC (elapsed time)"]), ("Start", Time(value.StartUtc)),
+        ("End", value.EndUtc is null ? L["No end"] : Time(value.EndUtc)), ("Priority", value.Priority.ToString(CultureInfo.InvariantCulture)),
+        ("Calendar", value.CalendarName ?? L["None"]), ("Misfire policy", value.Misfire)
     ];
     public void Dispose() { ++_request; _lifetime.Cancel(); _lifetime.Dispose(); }
 }

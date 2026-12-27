@@ -29,7 +29,7 @@ public partial class Execution : IDisposable
         var name = SchedulerName ?? Context.SchedulerName;
         if (name != _scheduler || Id != _loadedId) { _run = null; _details = null; _message = null; _requested = false; }
         _scheduler = name; _loadedId = Id;
-        if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(Id)) { _error = "Choose an execution from a scheduler's timeline."; _loading = false; return; }
+        if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(Id)) { _error = L["Choose an execution from a scheduler's timeline."]; _loading = false; return; }
         Context.SchedulerName = name;
         await LoadAsync();
     }
@@ -47,7 +47,7 @@ public partial class Execution : IDisposable
             _details = details; _run = run; _captured = DateTimeOffset.UtcNow; _error = null;
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (version == _version) { _error = DashboardErrors.Describe(ex); _run = null; _details = null; } }
+        catch (Exception ex) { if (version == _version) { _error = L[DashboardErrors.Describe(ex)]; _run = null; _details = null; } }
         finally { if (version == _version) _loading = false; }
     }
     private async Task CancelAsync()
@@ -56,7 +56,7 @@ public partial class Execution : IDisposable
         var scheduler = _scheduler;
         var id = _loadedId;
         var fireId = _run!.FireInstanceId!;
-        if (!await JS.ConfirmAsync($"Cancel {_run.JobName}?", $"This asks {scheduler} to interrupt this run. The job must support cancellation. Work already done remains in place.", "Request cancellation", true)
+        if (!await JS.ConfirmAsync(L.Format("Cancel {0}?", _run.JobName), L.Format("This asks {0} to interrupt this run. The job must support cancellation. Work already done remains in place.", scheduler), L["Request cancellation"], true)
             || scheduler != _scheduler || id != _loadedId || !CanCancel || _lifetime.IsCancellationRequested) return;
         _acting = true;
         try
@@ -64,11 +64,11 @@ public partial class Execution : IDisposable
             var accepted = await Commands.InterruptExecutionAsync(scheduler, fireId, _lifetime.Token);
             if (scheduler != _scheduler || id != _loadedId) return;
             _requested = accepted;
-            _message = accepted ? "Cancellation requested on this node. This does not confirm termination; the native execution outcome is shown below." : "No matching running execution accepted cancellation on this node. It may have finished or be executing on another node.";
+            _message = accepted ? L["Cancellation requested on this node. Check the execution outcome below."] : L["No matching running execution accepted cancellation on this node. It may have finished or be executing on another node."];
             await LoadAsync();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (scheduler == _scheduler && id == _loadedId) _error = DashboardErrors.Describe(ex); }
+        catch (Exception ex) { if (scheduler == _scheduler && id == _loadedId) _error = L[DashboardErrors.Describe(ex)]; }
         finally { _acting = false; }
     }
     private string EntityUrl(string page, string group, string name) => Context.Url(page, _scheduler, new Dictionary<string, string?> { ["group"] = group, ["name"] = name });

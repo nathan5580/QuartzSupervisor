@@ -44,6 +44,10 @@ jobs:
         working-directory: Tests/Browser
       - run: npm test && BROWSER=webkit npm test
         working-directory: Tests/Browser
+      - name: Exercise the self-contained browser demo without network access
+        run: |
+          python3 scripts/package-playground.py
+          node --test Tests/Browser/playground.test.mjs
       - name: Check large inventories and concurrent SignalR updates
         timeout-minutes: 5
         run: |
@@ -82,7 +86,12 @@ jobs:
         run: node --test --test-name-pattern=standalone dashboard.test.mjs
       - name: Package the portable demo
         if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
-        run: bash Samples/package.sh
+        run: |
+          bash Samples/package.sh
+          unzip -q artifacts/QuartzSupervisor-Demo.zip -d "$RUNNER_TEMP/portable"
+          cd "$RUNNER_TEMP/portable/QuartzSupervisor"
+          bash launch.sh demo fr --check
+          bash launch.sh multi en --check
       - name: Make the tested NuGet packages available
         if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -91,6 +100,13 @@ jobs:
           path: artifacts/release/
           if-no-files-found: error
           compression-level: 0
+      - name: Share the browser-only demo
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: QuartzSupervisor-Playground
+          path: artifacts/playground/
+          if-no-files-found: error
       - name: Share the demo with executable Mac launchers
         if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -149,3 +165,18 @@ jobs:
           "QS_TEST_SQLSERVER=$address;Database=quartz_supervisor_tests" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Verify the archive and both cluster nodes
         run: dotnet test Tests/QuartzSupervisor.Tests -c Release --filter "FullyQualifiedName~ClusterTests|FullyQualifiedName~Configured_databases"
+      - name: Check both portable demos on Windows
+        if: matrix.database == 'SQLServer'
+        shell: pwsh
+        run: |
+          $destination = Join-Path $env:RUNNER_TEMP 'Quartz Supervisor'
+          foreach ($sample in @('QuickStart', 'Embedded', 'Quartz3Api', 'Quartz4Api', 'Standalone')) {
+            $folder = if ($sample -eq 'QuickStart') { $destination } else { Join-Path $destination $sample }
+            dotnet publish "Samples/$sample" -c Release -p:UseAppHost=false -o $folder
+            if ($LASTEXITCODE -ne 0) { throw "Cannot publish $sample" }
+          }
+          Set-Location $destination
+          dotnet QuartzSupervisor.Demo.dll demo fr --check
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded demo failed' }
+          dotnet QuartzSupervisor.Demo.dll multi de --check
+          if ($LASTEXITCODE -ne 0) { throw 'Multi-API demo failed' }

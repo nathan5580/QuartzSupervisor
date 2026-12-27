@@ -42,6 +42,46 @@ public sealed class DashboardAuthorizationTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Admin_policy_alone_cannot_grant_operations_to_other_readers(bool useRoles, bool useOperatorPolicy)
+    {
+        var builder = WebApplication.CreateBuilder();
+        var user = new MutableAuthenticationState();
+        builder.Services.AddAuthorization(policies =>
+        {
+            policies.AddPolicy("Manage", p => p.RequireRole("administrator"));
+            policies.AddPolicy("Control", p => p.RequireRole("operator", "administrator"));
+        });
+        builder.Services.AddQuartzSupervisor(options =>
+        {
+            options.AllowAdministration("Manage");
+            if (useRoles) options.UseRoles();
+            if (useOperatorPolicy) options.AllowOperations("Control");
+        });
+        builder.Services.AddScoped<AuthenticationStateProvider>(_ => user);
+        await using var app = builder.Build();
+        await using var scope = app.Services.CreateAsyncScope();
+        var access = scope.ServiceProvider.GetRequiredService<ISchedulerDashboardAccess>();
+        Task<string> Check(DashboardPermission permission) => access.AuthorizeAsync("orders", permission, default).AsTask();
+
+        user.SetUser("reader", "viewer");
+        Assert.Equal("reader", await Check(DashboardPermission.View));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Check(DashboardPermission.Operate));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Check(DashboardPermission.Administer));
+
+        user.SetUser("runner", "operator");
+        if (useRoles || useOperatorPolicy) Assert.Equal("runner", await Check(DashboardPermission.Operate));
+        else await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Check(DashboardPermission.Operate));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => Check(DashboardPermission.Administer));
+
+        user.SetUser("owner", "administrator");
+        Assert.Equal("owner", await Check(DashboardPermission.Operate));
+        Assert.Equal("owner", await Check(DashboardPermission.Administer));
+    }
+
+    [Theory]
     [InlineData("viewer", true, false, false, false, false)]
     [InlineData("operator", true, true, false, true, false)]
     [InlineData("administrator", true, true, true, true, true)]

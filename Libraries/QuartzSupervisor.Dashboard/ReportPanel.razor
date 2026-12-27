@@ -32,8 +32,8 @@
         </div>
         <div class="health-incidents" data-alert="@(late + missing.Length + m.Failed > 0 ? "yes" : "no")">
             <span>@L["Needs attention"]</span>
-            <strong>@m.Failed <em>@L[m.Failed == 1 ? "failed run" : "failed runs"]</em></strong>
-            <small title="@L["Eligible triggers more than one minute past their next fire time"]">@late @L["late triggers"] · @missing.Length @L["offline"]</small>
+            <strong>@m.Failed <em>@L[L.Singular(m.Failed) ? "failed run" : "failed runs"]</em></strong>
+            <small title="@L["Eligible triggers more than one minute past their next fire time"]">@late @L[late == 1 ? "late trigger" : "late triggers"] · @missing.Length @L["offline"]</small>
         </div>
     </section>
     @if (missing.Length != 0)

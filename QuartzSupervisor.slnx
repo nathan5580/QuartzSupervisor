@@ -15,6 +15,7 @@
     <Project Path="Samples/Quartz3Api/Quartz3Api.csproj" />
     <Project Path="Samples/Quartz4Api/Quartz4Api.csproj" />
     <Project Path="Samples/Standalone/Standalone.csproj" />
+    <Project Path="Samples/QuickStart/QuickStart.csproj" />
   </Folder>
   <Folder Name="/Tests/">
     <Project Path="Tests/Performance/Performance.csproj" />

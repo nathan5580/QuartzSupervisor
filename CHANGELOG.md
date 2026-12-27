@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-rc.1 · release candidate
+
+- Protect operations with the administration policy when it is the only configured write policy. A separate operator policy or role preset still grants narrower access.
+- Keep schedule settings, next runs and real execution history together. Job and trigger details share a responsive layout.
+- Look up a job inside a new trigger draft. Review proposed changes and projected dates side by side, with calendar exclusions, daylight saving warnings and simultaneous starts.
+- Distinguish scheduler health from running jobs across the four interface languages. Use the same language in the local samples.
+- Try two simulated APIs with the [browser demo](Samples/Browser/README.md). Static assets and fonts travel with it. Both Chromium and WebKit exercise it offline.
+- This candidate is distributed through the tested GitHub artifacts. Review the [upgrade notes](docs/upgrade.md) before switching a production host.
+
 ## 0.9.0 · visibility and scale
 
 - Place the next run, trend, active jobs and recent failures in the first viewport on common laptops. Expand the schedule on phones and filter the directory by **Needs attention**.

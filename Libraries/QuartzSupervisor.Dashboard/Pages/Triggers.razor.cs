@@ -53,7 +53,7 @@ public partial class Triggers : IDisposable
         catch (Exception ex)
         {
             if (request != _request) return;
-            _error = $"Triggers unavailable. {DashboardErrors.Describe(ex)}";
+            _error = L.Format("Triggers unavailable. {0}", L[DashboardErrors.Describe(ex)]);
             _operate = _admin = false;
             _page = new([], false, 0, 50); _selected.Clear();
         }
@@ -80,8 +80,8 @@ public partial class Triggers : IDisposable
         if (keys.Length == 0) return;
         if (action == "delete")
         {
-            var selection = keys.Length == 1 ? $"{keys[0].Group} / {keys[0].Name}" : $"{keys.Length} triggers";
-            if (!await JS.ConfirmAsync($"Delete {selection}?", $"Scheduler {scheduler}. This permanently removes the selection. A non-durable job loses its last trigger and is removed with it.", "Delete", true)) return;
+            var selection = keys.Length == 1 ? $"{keys[0].Group} / {keys[0].Name}" : L.Format("{0} triggers", keys.Length);
+            if (!await JS.ConfirmAsync(L.Format("Delete {0}?", selection), L.Format("Remove the selected triggers from {0}. A non-durable job is deleted with its last trigger.", scheduler), L["Delete"], true)) return;
         }
         if (_lifetime.IsCancellationRequested) return;
         if (scheduler != Context.SchedulerName) return;
@@ -91,12 +91,12 @@ public partial class Triggers : IDisposable
             var outcomes = await Commands.BulkTriggersAsync(scheduler, keys, action, _lifetime.Token);
             if (scheduler != Context.SchedulerName) return;
             _outcomes = outcomes;
-            _message = $"{_outcomes.Count(x => x.Succeeded)} of {_outcomes.Count} trigger actions succeeded.";
+            _message = L.Format("{0} of {1} trigger actions succeeded.", _outcomes.Count(x => x.Succeeded), _outcomes.Count);
             foreach (var result in _outcomes.Where(x => x.Succeeded)) _selected.Remove(new(result.Group, result.Name));
             await LoadAsync();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (scheduler == Context.SchedulerName) _error = $"Action failed. {DashboardErrors.Describe(ex)}"; }
+        catch (Exception ex) { if (scheduler == Context.SchedulerName) _error = L.Format("Action failed. {0}", L[DashboardErrors.Describe(ex)]); }
         finally { _acting = false; }
     }
     private static string Time(DateTimeOffset? time) => time?.UtcDateTime.ToString(

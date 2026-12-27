@@ -97,7 +97,7 @@
         }
         catch (Exception) when (!_lifetime.IsCancellationRequested)
         {
-            if (version == _version) _error = "Archive unavailable. Check your access and the configured store.";
+            if (version == _version) _error = L["Archive unavailable. Check your access and the configured store."];
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         finally { if (version == _version) _busy = false; }

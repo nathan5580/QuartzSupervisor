@@ -1,0 +1,170 @@
+{
+  "jobs": [
+    {
+      "name": "sync-orders",
+      "api": "orders",
+      "group": "sales",
+      "every": 28,
+      "seconds": 7,
+      "after": 9
+    },
+    {
+      "name": "refresh-stock",
+      "api": "stock",
+      "group": "catalog",
+      "every": 36,
+      "seconds": 12,
+      "after": 30
+    },
+    {
+      "name": "send-invoices",
+      "api": "orders",
+      "group": "billing",
+      "every": 62,
+      "seconds": 5,
+      "after": 44,
+      "exampleFailure": true
+    },
+    {
+      "name": "update-prices",
+      "api": "stock",
+      "group": "catalog",
+      "every": 45,
+      "seconds": 8,
+      "after": 19
+    },
+    {
+      "name": "daily-summary",
+      "api": "orders",
+      "group": "reports",
+      "every": 90,
+      "seconds": 14,
+      "after": 84
+    },
+    {
+      "name": "archive-imports",
+      "api": "stock",
+      "group": "maintenance",
+      "every": 105,
+      "seconds": 3,
+      "after": 58
+    }
+  ],
+  "labels": {
+    "Playground": [
+      "Démonstration",
+      "Demo",
+      "Demo"
+    ],
+    "Simulated data": [
+      "Simulation",
+      "Simulation",
+      "Simulatioun"
+    ],
+    "Changes stay in this tab. Try a job below.": [
+      "Les actions restent dans cet onglet. Essayez une tâche.",
+      "Alle Änderungen bleiben in diesem Tab. Probieren Sie einen Job aus.",
+      "Alles bleift an dësem Tab. Probéiert e Job aus."
+    ],
+    "All APIs": [
+      "Toutes les API",
+      "Alle APIs",
+      "All APIen"
+    ],
+    "Reset demo": [
+      "Réinitialiser la démo",
+      "Demo zurücksetzen",
+      "Demo zerécksetzen"
+    ],
+    "Show jobs": [
+      "Afficher les tâches",
+      "Jobs anzeigen",
+      "Jobs weisen"
+    ],
+    "Hide jobs": [
+      "Masquer les tâches",
+      "Jobs ausblenden",
+      "Jobs verstoppen"
+    ],
+    "No matching executions": [
+      "Aucune exécution correspondante",
+      "Keine passenden Ausführungen",
+      "Keng passend Ausféierungen"
+    ],
+    "Try the .NET example": [
+      "Essayer l’exemple .NET",
+      ".NET-Beispiel ausprobieren",
+      ".NET-Beispill ausprobéieren"
+    ],
+    "A sample record is missing its order number. Retry to simulate the correction.": [
+      "Une commande fictive n’a pas de numéro. Réessayez pour simuler sa correction.",
+      "In einem Beispieldatensatz fehlt die Bestellnummer. Erneut versuchen, um die Korrektur zu simulieren.",
+      "Eng Beispillbestellung huet keng Nummer. Probéiert et nach eng Kéier fir d’Korrektur ze simuléieren."
+    ],
+    "Pause scheduling?": [
+      "Mettre la planification en veille ?",
+      "Zeitpläne anhalten?",
+      "Zäitpläng pauséieren?"
+    ],
+    "Active jobs can finish. Scheduled starts wait until you resume.": [
+      "Les tâches en cours se termineront. Les nouveaux départs attendront la reprise.",
+      "Aktive Jobs laufen zu Ende. Neue Starts warten bis zur Fortsetzung.",
+      "Aktiv Jobs lafe fäerdeg. Nei Starte waarden op d’Weiderféierung."
+    ],
+    "Every {0} seconds": [
+      "Toutes les {0} secondes",
+      "Alle {0} Sekunden",
+      "All {0} Sekonnen"
+    ],
+    "Demo reset": [
+      "Démo réinitialisée",
+      "Demo zurückgesetzt",
+      "Demo zeréckgesat"
+    ],
+    "Scheduling resumed": [
+      "Planification relancée",
+      "Zeitpläne fortgesetzt",
+      "Zäitpläng nees aktiv"
+    ],
+    "All schedules paused": [
+      "Tous les horaires sont suspendus",
+      "Alle Zeitpläne angehalten",
+      "All Zäitpläng pauséiert"
+    ],
+    "Simulated run started": [
+      "Exécution simulée lancée",
+      "Simulierte Ausführung gestartet",
+      "Simuléiert Ausféierung gestart"
+    ],
+    "Inspect": [
+      "Consulter",
+      "Prüfen",
+      "Nokucken"
+    ],
+    "Restore this job": [
+      "Réactiver la tâche",
+      "Job fortsetzen",
+      "Job weiderféieren"
+    ],
+    "Execution stopped": [
+      "Exécution interrompue",
+      "Ausführung abgebrochen",
+      "Ausféierung gestoppt"
+    ],
+    "Interactive demo": [
+      "Démo interactive",
+      "Interaktive Demo",
+      "Interaktiv Demo"
+    ],
+    "Simulated failure": [
+      "Échec simulé",
+      "Simulierter Fehler",
+      "Simuléierte Feeler"
+    ],
+    "All jobs": [
+      "Toutes les tâches",
+      "Alle Jobs",
+      "All Jobs"
+    ]
+  }
+}

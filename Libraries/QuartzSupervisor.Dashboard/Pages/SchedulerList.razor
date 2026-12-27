@@ -89,7 +89,7 @@
         <div class="filters" role="group" aria-label="@L["Scheduler status"]">
             @foreach (var value in new[] { "All", "Running", "Standby", "Unavailable", "Needs attention" })
             {
-                <button aria-pressed="@(_status == value ? "true" : "false")" @onclick="() => _status = value">@L[value]</button>
+                <button aria-pressed="@(_status == value ? "true" : "false")" @onclick="() => _status = value">@L.SchedulerState(value)</button>
             }
         </div>
     </div>
@@ -103,7 +103,7 @@
                 <div class="source-count" data-state="@row.Status">
                     @if (row.Overview is not null)
                     {
-                        <strong>@row.Overview.JobCount</strong><small>@L[row.Overview.JobCount == 1 ? "job" : "jobs"]</small>
+                        <strong>@row.Overview.JobCount</strong><small>@L[L.Singular(row.Overview.JobCount) ? "job" : "jobs"]</small>
                     }
                     else { <DashboardIcon Name="@(row.Error is null ? "server" : "error")" /> }
                 </div>
@@ -115,7 +115,7 @@
                     else { <strong>@(scheduler.IsEndpoint ? scheduler.Api : scheduler.NativeName)</strong> }
                     <small>@(scheduler.Api is null ? L["Local"] : Context.EnvironmentOf(scheduler) is "Remote" ? L["Remote"] : Context.EnvironmentOf(scheduler))@(scheduler.GatewayTarget is { } gateway ? " / " + gateway : "") · Quartz @(scheduler.IsBridge ? "3" : "4")@(scheduler.ReadOnly ? " · " + L["Read-only"] : "")</small>
                 </div>
-                <span class="status-badge" data-state="@row.Status"><span class="health-dot"></span>@L[row.Status]</span>
+                <span class="status-badge" data-state="@row.Status"><span class="health-dot"></span>@L.SchedulerState(row.Status)</span>
                 @if (row.Error is not null)
                 {
                     <span class="source-error">@L[row.Error]</span>
@@ -124,7 +124,7 @@
                 {
                     <div class="source-running">
                         <span><strong>@row.Running</strong> @L["running"]</span>
-                        @if (row.Late > 0) { <span class="source-warning">@row.Late @L["late triggers"]</span> }
+                        @if (row.Late > 0) { <span class="source-warning">@row.Late @L[row.Late == 1 ? "late trigger" : "late triggers"]</span> }
                         @if (row.HistoryAvailable || failures > 0)
                         {
                             <span class="@(failures > 0 ? "source-warning" : null)">@failures@(row.Partial ? "+" : "") @L.Amount("failed", failures)</span>

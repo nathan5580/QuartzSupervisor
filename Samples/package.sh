@@ -5,12 +5,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p artifacts
 stage=$(mktemp -d "$PWD/artifacts/quick-start.XXXXXXXX")
-trap 'rm -rf -- "$stage"' EXIT
+trap 'rm -r -- "$stage"' EXIT
 output="$stage/QuartzSupervisor"
+dotnet publish Samples/QuickStart -c Release -o "$output"
 for app in Embedded Quartz3Api Quartz4Api Standalone; do
     dotnet publish "Samples/$app" -c Release -p:UseAppHost=false -o "$output/$app"
 done
-cp LICENSE Samples/QuickStart/{Demo.command,Multi-API.command,launch.sh,README.md,Demarrage.md} "$output/"
+cp LICENSE Samples/QuickStart/{Demo.command,Multi-API.command,Demo.cmd,Multi-API.cmd,launch.sh,README.md,Demarrage.md} "$output/"
 chmod +x "$output/"{Demo.command,Multi-API.command,launch.sh}
 (
     cd "$stage"

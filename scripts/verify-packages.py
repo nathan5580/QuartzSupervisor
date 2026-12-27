@@ -9,7 +9,11 @@ import zipfile
 
 root = Path(__file__).resolve().parents[1]
 packages = root / "artifacts/packages"
-version = ET.parse(root / "Directory.Build.props").findtext("./PropertyGroup/VersionPrefix")
+props = ET.parse(root / "Directory.Build.props")
+version = props.findtext("./PropertyGroup/VersionPrefix", "")
+suffix = props.findtext("./PropertyGroup/VersionSuffix", "")
+if suffix:
+    version += "-" + suffix
 if not version or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?", version):
     raise SystemExit("Invalid release version")
 if os.getenv("GITHUB_EVENT_NAME") == "release" and os.getenv("GITHUB_REF") != "refs/tags/v" + version:
@@ -38,7 +42,8 @@ for package in identifiers:
             if settings is None or settings.get("Name") != "quartz-supervisor" or settings.get("EntryPoint") != "QuartzSupervisor.Tool.dll":
                 raise SystemExit("Incorrect tool entry point")
             for asset in ["QuartzSupervisor.Tool.dll", "QuartzSupervisor.dll", "wwwroot/_framework/blazor.web.js",
-                          "wwwroot/_content/QuartzSupervisor/dashboard.css", "wwwroot/_content/QuartzSupervisor/quartz-mark.svg"]:
+                          "wwwroot/_content/QuartzSupervisor/dashboard.css", "wwwroot/_content/QuartzSupervisor/dashboard-details.css",
+                          "wwwroot/_content/QuartzSupervisor/quartz-mark.svg"]:
                 if not archive.getinfo(prefix + asset).file_size:
                     raise SystemExit("Missing tool asset " + asset)
         if archive.testzip() is not None:

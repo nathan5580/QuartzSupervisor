@@ -138,8 +138,15 @@ internal sealed class DashboardAccess(
             if (!options.Logs.Enabled) throw new UnauthorizedAccessException("The dashboard journal is disabled.");
             await RequirePolicyAsync(options.LogsPolicy);
         }
-        if (mutation) await RequirePolicyAsync(options.OperatePolicy);
-        if (permission == DashboardPermission.Administer) await RequirePolicyAsync(options.AdministerPolicy);
+        if (mutation)
+        {
+            await RequirePolicyAsync(options.OperatePolicy);
+            // An administration-only policy must not implicitly grant everyone operational access.
+            // A named operator policy or the role preset supplies a separate operator boundary.
+            if (permission == DashboardPermission.Administer ||
+                options.AdministrationEnabled && options.OperatePolicy is null && options.Roles is null)
+                await RequirePolicyAsync(options.AdministerPolicy);
+        }
         if (!await targets.SupportsAsync(schedulerName, permission, ct))
             throw new UnauthorizedAccessException("This API does not allow that operation.");
         return user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous";

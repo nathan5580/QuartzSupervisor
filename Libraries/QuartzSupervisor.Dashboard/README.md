@@ -4,6 +4,8 @@ A live dashboard for Quartz.NET jobs, triggers, execution history and logs. Embe
 
 ![Quartz Supervisor dashboard](https://raw.githubusercontent.com/nathan5580/QuartzSupervisor/main/docs/images/dashboard-overview.png)
 
+[Try the browser demo](https://n8.lu/apps/quartz-supervisor/demo/?lang=en) with simulated jobs or [download the .NET examples](https://github.com/nathan5580/QuartzSupervisor#try-it-locally). The dashboard includes English, French, German and Luxembourgish. See [charts, history and optional alerts](https://github.com/nathan5580/QuartzSupervisor/blob/main/docs/monitoring.md).
+
 ## Add it to an application with Quartz 4
 
 Keep the existing Quartz registration, hosted service and authentication. This example starts read-only.

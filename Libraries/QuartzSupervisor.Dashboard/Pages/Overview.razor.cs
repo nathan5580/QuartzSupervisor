@@ -81,7 +81,7 @@ public partial class Overview : IDisposable
             if (Context.Selected?.Api is not null) Context.UpdateSchedulers(await Queries.RefreshSchedulersAsync(_lifetime.Token));
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return; }
-        catch (Exception ex) { _error = DashboardErrors.Describe(ex); return; }
+        catch (Exception ex) { _error = L[DashboardErrors.Describe(ex)]; return; }
         await LoadAsync();
     }
 

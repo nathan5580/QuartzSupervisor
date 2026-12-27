@@ -16,7 +16,7 @@
                 <button aria-pressed="@Pressed(!_duration)" @onclick="() => _duration = false">
                     <strong>@chart.Total@(_partial ? "+" : "")</strong> @L.Amount("runs", chart.Total)
                 </button>
-                <button aria-pressed="@Pressed(_duration)" @onclick="() => _duration = true" title="@(chart.UsesBucketPeak ? L["Highest bucket p95 in this window"] : "95th percentile of completed run durations")">
+                <button aria-pressed="@Pressed(_duration)" @onclick="() => _duration = true" title="@(chart.UsesBucketPeak ? L["Highest bucket p95 in this window"] : L["95th percentile of completed run durations"])">
                     <strong>@Duration(chart.P95)</strong> @percentile
                 </button>
             </div>
@@ -41,7 +41,7 @@
             @for (int i = 0; i < buckets.Length; i++)
             {
                 var bucket = buckets[i];
-                var text = $"{Clock(bucket.Start)} – {Clock(bucket.End)} UTC · {bucket.Completed} {L["completed"]} · {bucket.Failed} {L["failed"]} · {bucket.Running} {L["running"]} · {percentile} {Duration(bucket.P95)}";
+                var text = $"{Clock(bucket.Start)} – {Clock(bucket.End)} UTC · {bucket.Completed} {L.Amount("completed", bucket.Completed)} · {bucket.Failed} {L.Amount("failed", bucket.Failed)} · {bucket.Running} {L["running"]} · {percentile} {Duration(bucket.P95)}";
                 if (bucket.Other > 0) text += $" · {bucket.Other} {L["cancelled or skipped"]}";
                 var position = i < buckets.Length / 3 ? "start" : i >= buckets.Length * 2 / 3 ? "end" : "center";
                 <a class="trend-slot" href="@Timeline(bucket)" tabindex="@(bucket.Count == 0 ? "-1" : null)" aria-label="@(L.Format("Open timeline for {0}", text))"

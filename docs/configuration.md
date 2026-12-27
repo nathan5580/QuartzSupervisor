@@ -17,6 +17,8 @@ builder.Services.AddQuartzSupervisor(o =>
 
 `UseRoles()` restricts access to `viewer`, `operator`, `administrator` and `auditor`. All can inspect jobs. Operators can run and pause them. Administrators can also change definitions. Operators, administrators and auditors can inspect logs. Administrators and auditors can inspect command audit entries. Role checks and any additional configured policies both apply. Role names can be supplied as arguments or in `Roles`. The role profile alone leaves writes off.
 
+When `AllowAdministration("QuartzAdmin")` is the only write policy, it also guards operational commands. To grant narrower rights to operators, configure the role preset or an explicit operations policy that also includes administrators.
+
 Use `AllowOperations("QuartzOps")` for operations only. Add `AllowAdministration("QuartzAdmin")` to allow changes to definitions. Both grants still require the appropriate policies and API permissions. Use `UseAuthorization("QuartzTeam")` for the overall access policy. `UseLiveUpdates(false)` switches the dashboard to periodic snapshots. `UseExecutionHistory(o => o.MaxEntriesPerScheduler = 2000)` configures the local Quartz history store.
 
 ## Give each operator the controls they need

@@ -1,0 +1,140 @@
+/* Keep actions, the current state and recent results together. */
+.detail-page { --detail-gap: 14px; }
+.detail-page .breadcrumb { margin: -5px 0 4px; overflow-wrap: anywhere; }
+.detail-page .page-heading { gap: 12px; margin-bottom: var(--detail-gap); }
+.detail-page :is(.panel,.table-panel) { margin-bottom: var(--detail-gap); }
+.detail-page .panel.panel-content { padding: clamp(14px, 1.3vw, 18px); }
+.detail-page .panel-header { padding: 14px 18px; gap: 10px; }
+.detail-page .panel-content > .panel-header { padding: 0; margin-bottom: 10px; }
+.detail-page .panel-content > dl.detail-grid { gap: 12px 18px; }
+.detail-page details.panel.panel-content { padding-block: 4px; }
+.detail-page details.panel.panel-content[open] { padding-bottom: 16px; }
+.detail-page :is(.help-text,.notice,.detail-list,.detail-grid) { overflow-wrap: anywhere; }
+.detail-page :is(.panel-header, .form-actions) button { white-space: normal; }
+.detail-page .pager:empty { display: none; }
+.detail-page .detail-list { padding: 0; list-style: none; gap: 8px; }
+.detail-page .detail-list li { min-width: 0; }
+.detail-page .detail-list li p { margin: 4px 0; }
+.detail-page .panel-content > p + dl.detail-grid { margin-top: 12px; }
+.detail-page .panel-content > dl.detail-grid + .row-actions { margin-top: 12px; }
+.detail-columns, .detail-side { min-width: 0; }
+.detail-side .detail-list { grid-template-columns: minmax(0, 1fr); }
+.detail-columns .table-scroll { margin-top: 12px; }
+.detail-columns .fire-time-list { font-variant-numeric: tabular-nums; gap: 6px 24px; padding-left: 22px; }
+.detail-columns .current-runs:not(:has(ul)) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 12px; }
+.detail-columns .current-runs:not(:has(ul)) > :is(h2,p) { font-size: 13px; font-family: inherit; font-weight: 550; line-height: 1.5; margin: 0; }
+.schedule-reading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; overflow-wrap: anywhere; }
+.schedule-reading .mono { color: var(--muted); font-size: 13px; }
+@media (min-width: 760px) {
+    .detail-page .record-table :is(th,td) { padding: 9px 10px; overflow-wrap: anywhere; }
+    .detail-page .record-table thead th { white-space: normal; }
+    .detail-page .record-table th .entity-link { font-variant-numeric: tabular-nums; }
+    .detail-page .panel-content > p.help-text { margin: 7px 0; }
+}
+@media (min-width: 1050px) {
+    .detail-columns { display: grid; grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); align-items: start; gap: var(--detail-gap); }
+    .detail-columns .record-table { table-layout: fixed; }
+    .detail-columns .record-table th:first-child { width: 30%; }
+    .detail-columns .record-table td:last-child { overflow-wrap: anywhere; }
+    .detail-side .record-table th:first-child { width: 38%; }
+    .detail-side .record-table th:nth-child(2) { width: 25%; }
+    .trigger-detail > [aria-labelledby="trigger-state-heading"] { position: relative; }
+    .trigger-detail > [aria-labelledby="trigger-state-heading"]:has(.row-actions) .panel-header { margin-right: 215px; }
+    .trigger-detail > [aria-labelledby="trigger-state-heading"] .row-actions:not(:has(p)) { position: absolute; right: 18px; top: 10px; margin: 0; }
+}
+
+/* Editing and reviewing are separate steps. The active form always owns its actions. */
+.schedule-setup, .schedule-review { display: grid; grid-template-columns: minmax(0,.94fr) minmax(0,1.06fr); gap: 18px; }
+.schedule-identity { align-content: start; gap: 12px; }
+.schedule-identity input[readonly] { background: var(--surface-subtle); }
+.schedule-identity textarea { min-height: 44px; height: 44px; }
+.schedule-interval { align-content: start; background: var(--surface-subtle); border-radius: 18px; padding: 18px; margin: 0; }
+.schedule-setup .cron-editor { padding: 16px; }
+.schedule-setup .cron-entry { margin-top: 12px; }
+.schedule-setup .cron-entry > div { flex-basis: 185px; }
+.schedule-setup .cron-reading { margin-top: 14px; gap: 4px; }
+.schedule-settings { display: grid; align-items: end; grid-template-columns: 1.25fr 1.25fr .55fr 1fr 1fr; gap: 12px; margin-top: 16px; }
+.schedule-help { margin-top: 6px; }
+.schedule-help summary { color: var(--muted); }
+.schedule-help ul { font-size: 13px; }
+.schedule-options-toggle { display: none; }
+.schedule-editor #schedule-options + .form-actions { margin-top: 2px; padding-top: 12px; }
+.trigger-detail:has(.schedule-editor) .detail-breadcrumb { display: none; }
+.schedule-editor .schedule-review + .form-actions { margin-top: 6px; padding-top: 10px; }
+.schedule-editor .preview-list { margin-block: 8px; padding-left: 0; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
+.schedule-editor .preview-list li { position: relative; gap: 0; padding: 6px 11px; }
+.schedule-editor .preview-list li:has(.overlap) { padding-right: 28px; }
+.preview-list .overlap { position: absolute; top: 50%; right: 7px; transform: translateY(-50%); }
+.preview-list .overlap > [aria-hidden] { display: grid; place-items: center; width: 18px; height: 18px; color: var(--danger); background: var(--surface); border-radius: 50%; font-weight: 800; }
+.schedule-review .overlap-warning { border-left-color: var(--danger); overflow-wrap: anywhere; }
+.schedule-review .changed td:last-child { background: color-mix(in srgb,var(--accent) 10%,var(--surface)); font-weight: 700; }
+.schedule-review h3 { margin: 0 0 8px; }
+.schedule-review .record-table th, .schedule-review .record-table td { padding: 6px 10px; }
+.schedule-review .record-table tbody th { width: 24%; }
+.schedule-review :is(.notice,.help-text) { margin-block: 7px; padding-block: 5px; }
+.schedule-review p.help-text { padding-block: 1px; }
+.job-picker { grid-column: 1 / -1; margin-block: -6px; }
+.job-picker > button { padding: 4px 8px; min-height: 36px; color: var(--accent); }
+#job-choices { margin-block: 6px; }
+.job-choices { display: grid; max-height: 188px; overflow: auto; margin-block: 6px; }
+.job-choices button { display: flex; flex-wrap: wrap; gap: 5px 12px; min-height: 44px; align-items: center; padding: 8px 12px; border-radius: 12px; text-align: left; overflow-wrap: anywhere; }
+.job-choices button span { color: var(--muted); font-size: 13px; }
+.job-choices button:focus-visible { outline-offset: -3px; }
+@media (hover: hover) { .job-choices button:hover { background: var(--surface-subtle); } }
+@media (max-width: 1199px) {
+    .schedule-settings { grid-template-columns: repeat(6,minmax(0,1fr)); }
+    .schedule-settings > div { grid-column: span 2; }
+    .schedule-settings > div:nth-child(-n+2) { grid-column: span 3; }
+}
+@media (max-width: 940px) {
+    .schedule-setup, .schedule-review { grid-template-columns: minmax(0,1fr); gap: 14px; }
+    .schedule-identity { grid-template-columns: repeat(2, minmax(0,1fr)); align-items: end; }
+}
+@media (max-width: 759px) {
+    .detail-breadcrumb { display: none; }
+    .detail-page .page-heading { gap: 4px; }
+    .detail-page .bookmark { min-width: 42px; }
+    .detail-page .bookmark > span { position: absolute; clip-path: inset(50%); overflow: hidden; white-space: nowrap; width: 1px; height: 1px; }
+    .detail-page .detail-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .detail-page .page-heading > .toolbar-actions { gap: 6px; }
+    .detail-page .page-heading > .toolbar-actions button { padding-inline: 12px; white-space: normal; }
+    .detail-columns .record-table tr, .schedule-review .record-table tr { padding: 9px 0; }
+    .detail-columns .record-table th[scope="row"], .detail-columns .record-table td, .schedule-review .record-table :is(th,td) { padding: 3px 0; }
+    .detail-columns .record-table td[data-label]::before { flex-basis: 32%; }
+    .schedule-review .record-table tbody th { width: 100%; }
+    .schedule-settings { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .schedule-settings > div, .schedule-settings > div:nth-child(-n+2) { grid-column: auto; }
+    .schedule-settings > div:last-child { grid-column: 1 / -1; }
+    .schedule-editor .form-actions .button-primary { width: 100%; }
+    .schedule-options-toggle { display: inline-flex; min-height: 44px; margin-block: 4px; padding-inline: 2px; text-align: left; }
+    .schedule-options-toggle svg { transform: rotate(90deg); }
+    .schedule-options-toggle[aria-expanded=true] svg { transform: rotate(-90deg); }
+    #schedule-options:not(.expanded) { display: none; }
+    .schedule-options-toggle + #schedule-options .schedule-settings { margin-top: 0; }
+    .schedule-identity { gap: 8px 10px; }
+    .schedule-setup .cron-editor { padding: 14px; }
+    .schedule-setup .cron-days button { padding-inline: 9px; }
+    .job-picker > button { min-height: 44px; }
+}
+@media (max-width: 550px) {
+    .schedule-settings, .schedule-interval, .schedule-editor .preview-list { grid-template-columns: minmax(0,1fr); }
+    .schedule-identity textarea { display: block; }
+    .schedule-setup .cron-fields { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(104px,.8fr); gap: 8px; }
+    .schedule-setup .cron-fields > div:only-child, .schedule-setup .cron-fields > div:nth-child(3) { grid-column: 1/-1; }
+    .schedule-setup .cron-entry { display: grid; grid-template-columns: minmax(0,.82fr) minmax(0,1.18fr); gap: 8px; }
+    .schedule-setup .cron-entry input { font-size: 13px; }
+    .schedule-setup .cron-entry label { font-size: 12px; }
+    .schedule-editor #schedule-options + .form-actions { padding-top: 8px; }
+    .schedule-editor #schedule-options + .form-actions .button-primary { width: auto; }
+    .schedule-editor #schedule-options + .form-actions .button-quiet { padding-inline: 8px; }
+    .schedule-setup :is(.cron-entry,.cron-fields) { align-items: end; }
+    .schedule-setup .cron-reading, .schedule-setup .cron-entry { margin-top: 10px; }
+    .schedule-setup .cron-reading { font-size: 12px; }
+    .schedule-setup .cron-reading strong { font-size: 14px; }
+    .schedule-setup .cron-reading > .help-text { display: none; }
+    .schedule-setup .cron-editor :is(input,select) { padding-inline: 6px; }
+    .schedule-setup .cron-editor select { padding-right: 20px; text-overflow: ellipsis; }
+    .schedule-identity input, .schedule-identity textarea, .schedule-identity select { padding-inline: 8px; }
+    .schedule-identity label { overflow-wrap: anywhere; }
+    .detail-page .detail-list { grid-template-columns: minmax(0,1fr); }
+}

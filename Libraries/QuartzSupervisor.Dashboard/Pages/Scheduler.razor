@@ -2,7 +2,7 @@
 @using QuartzSupervisor.Integration
 <PageTitle>@L["Scheduler"] · @Context.Title</PageTitle>
 <LiveRefresh Scheduler="@_scheduler" Refresh="LoadAsync" Enabled="@(!_acting && _editor is null)" />
-<main class="page" id="main-content" tabindex="-1">
+<main class="page detail-page" id="main-content" tabindex="-1">
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a href="@Context.Url("", _scheduler)">@L["Overview"]</a><span aria-hidden="true"> / </span><span>@L["Scheduler"]</span>@if (Context.ArchiveAvailable) { <span aria-hidden="true"> / </span><a href="@Context.Url("archive")">@L["Archive"]</a> }</nav>
     <header class="page-heading"><div><h1>@L["Scheduler"]</h1><p class="page-description">@L["Configuration, observable nodes, calendars, and administrative activity."]</p></div><button class="button-secondary" @onclick="LoadAsync" disabled="@_loading">@L["Refresh"]</button></header>
     @if (_error is not null) { <p class="notice notice-error" role="alert">@_error</p> }
@@ -11,7 +11,7 @@
     else if (_details is null && _error is null) { <p class="empty-state">@L["No scheduler is available to your account."]</p> }
     @if (_details is not null)
     {
-        <section class="panel"><div class="panel-header"><h2>@_details.Summary.Name</h2><span class="status-badge" data-state="@_details.Summary.Status">@L[_details.Summary.Status]</span></div>
+        <section class="panel"><div class="panel-header"><h2>@_details.Summary.Name</h2><span class="status-badge" data-state="@_details.Summary.Status">@L.SchedulerState(_details.Summary.Status)</span></div>
             <div class="panel-content">
             <dl class="detail-grid"><div><dt>@L["Instance"]</dt><dd class="mono">@_details.InstanceId</dd></div><div><dt>@L["Quartz version"]</dt><dd>@_details.Version</dd></div><div><dt>@L["Job store"]</dt><dd>@_details.StoreType</dd></div><div><dt>@L["Persistence"]</dt><dd>@(_details.Persistent ? L["Persistent store"] : L["In-memory store"])</dd></div><div><dt>@L["Clustering"]</dt><dd>@(_details.Clustered ? L["Cluster configured"] : L["Not clustered"])</dd></div><div><dt>@L["Maximum concurrency"]</dt><dd>@_details.MaxConcurrency</dd></div><div><dt>@L["Connection"]</dt><dd>@(_details.Capabilities.Remote ? L["Remote scheduler"] : L["Embedded scheduler"]) · @_details.Capabilities.LiveMode</dd></div><div><dt>@L["Your access"]</dt><dd>@(_details.Capabilities.CanAdminister ? L["Administer"] : _details.Capabilities.CanOperate ? L["Operate"] : L["View only"])</dd></div></dl>
             <p class="help-text">@L.History(_details.Capabilities.HistoryDescription) @L["Snapshot"] @Time(_captured).</p>
@@ -30,7 +30,7 @@
                             @foreach (var node in _details.Nodes)
                             {
                                 <tr @key="node.InstanceId">
-                                    <th scope="row" data-label="@L["Node"]">@node.InstanceId @(node.IsCurrentNode ? "(connected node)" : "")</th>
+                                    <th scope="row" data-label="@L["Node"]">@node.InstanceId @(node.IsCurrentNode ? L["(connected node)"] : "")</th>
                                     <td data-label="@L["State"]">@L[node.State]</td>
                                     <td data-label="@L["Last check-in"]">@Time(node.LastCheckInUtc)</td>
                                 </tr>
@@ -45,8 +45,8 @@
             @foreach (var calendar in _calendars)
             {
                 <article class="panel-content" @key="calendar.Definition.Name"><div class="panel-header"><h3>@calendar.Definition.Name</h3><span>@calendar.Definition.Kind · @calendar.Definition.TimeZoneId</span></div><p>@calendar.Definition.Description</p>
-                    @if (calendar.Definition.Kind == "Holiday") { <p>Excluded dates: @(calendar.Definition.ExcludedDates.Count == 0 ? L["None"] : string.Join(", ", calendar.Definition.ExcludedDates))</p> }
-                    @if (calendar.Definition.Kind == "Weekly") { <p>Excluded weekdays: @(calendar.Definition.ExcludedDays.Count == 0 ? L["None"] : string.Join(", ", calendar.Definition.ExcludedDays))</p> }
+                    @if (calendar.Definition.Kind == "Holiday") { <p>@L["Excluded dates"] · @(calendar.Definition.ExcludedDates.Count == 0 ? L["None"] : string.Join(", ", calendar.Definition.ExcludedDates))</p> }
+                    @if (calendar.Definition.Kind == "Weekly") { <p>@L["Excluded weekdays"] · @(calendar.Definition.ExcludedDays.Count == 0 ? L["None"] : string.Join(", ", calendar.Definition.ExcludedDays))</p> }
                     <details><summary>@calendar.AffectedTriggers.Count affected triggers</summary><ul class="detail-list">@foreach (var trigger in calendar.AffectedTriggers) { <li><a href="@TriggerUrl(trigger)">@trigger.Group / @trigger.Name</a> · @trigger.State · next @Time(trigger.NextFireTimeUtc)</li> }</ul></details>
                     @if (!calendar.Editable) { <p class="help-text">@L["This calendar implementation is read-only; its native configuration is preserved."]</p> }
                     else if (_details.Capabilities.CanAdminister) { <div class="row-actions"><button class="button-secondary" @onclick="() => EditCalendar(calendar)" disabled="@(_acting || _editor is not null)">@L["Edit calendar"]</button><button class="button-danger" @onclick="() => DeleteAsync(calendar)" disabled="@(_acting || calendar.AffectedTriggers.Count > 0)">@L["Delete calendar"]</button></div>@if (calendar.AffectedTriggers.Count > 0) { <p class="help-text">@L["Remove calendar references from these triggers before deleting."]</p> } }

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>Quartz Supervisor · Interactive demo</title>
+  <meta name="description" content="Try a local simulation of Quartz Supervisor. Explore schedules, run a job, and inspect its execution history.">
+  <link rel="icon" href="./quartz-mark.svg">
+  <link rel="stylesheet" href="./playground.css">
+  <script defer src="./playground.js"></script>
+</head>
+<body>
+  <!--icons-->
+  <template id="fixtures"><!--fixtures--></template>
+  <div class="app-shell">
+    <a class="skip-link" href="#main-content" data-label="Skip to main content">Skip to main content</a>
+    <header class="app-header">
+      <div class="header-inner">
+        <a class="brand" id="project" href="https://n8.lu/apps/quartz-supervisor/">
+          <img class="brand-symbol" width="40" height="40" src="./quartz-mark.svg" alt="">
+          <span class="brand-name">Quartz Supervisor</span>
+        </a>
+        <div class="header-tools">
+          <select id="language" data-name="Language" aria-label="Language">
+            <option value="en">EN</option><option value="fr">FR</option><option value="de">DE</option><option value="lb">LB</option>
+          </select>
+          <button id="reset" class="icon-button" data-name="Reset demo" aria-label="Reset demo"><svg aria-hidden="true"><use href="#i-refresh"/></svg></button>
+          <a class="button-secondary repo" href="https://github.com/nathan5580/QuartzSupervisor" target="_blank" rel="noopener noreferrer">GitHub <svg aria-hidden="true"><use href="#i-next"/></svg></a>
+        </div>
+      </div>
+    </header>
+    <main class="content" id="main-content" tabindex="-1">
+      <header class="page-heading">
+        <div>
+          <div class="page-title">
+            <h1 data-label="Playground">Playground</h1>
+            <span class="status-badge" id="demo-label" data-label="Simulated data">Simulated data</span>
+          </div>
+          <div class="scheduler-meta">
+            <span data-label="Changes stay in this tab. Try a job below.">Changes stay in this tab. Try a job below.</span>
+          </div>
+        </div>
+        <div class="toolbar-actions">
+          <select id="api" data-name="Scheduler" aria-label="Scheduler">
+            <option value="" data-label="All APIs">All APIs</option>
+            <option value="orders">orders · Quartz 4</option>
+            <option value="stock">stock · Quartz 3</option>
+          </select>
+          <button type="button" class="button-secondary" id="standby">
+            <svg aria-hidden="true"><use href="#i-pause"/></svg><span data-label="Standby">Standby</span>
+          </button>
+        </div>
+      </header>
+      <noscript><p>Enable JavaScript for the simulation or <a href="https://github.com/nathan5580/QuartzSupervisor">download the .NET demo on GitHub</a>.</p></noscript>
+      <div class="overview-board" hidden>
+        <div class="overview-grid">
+          <section class="next-poster" aria-labelledby="next-heading">
+            <div class="poster-header">
+              <h2 id="next-heading"><svg aria-hidden="true"><use href="#i-time"/></svg><span data-label="Next scheduled run">Next scheduled run</span></h2>
+              <span id="time-zone">UTC</span>
+            </div>
+            <div class="poster-clock">
+              <time id="clock"></time><span id="countdown" class="countdown"></span>
+            </div>
+            <div class="poster-detail">
+              <button type="button" id="next-run" class="poster-job"><span></span><svg aria-hidden="true"><use href="#i-next"/></svg></button>
+              <span class="poster-trigger"><svg aria-hidden="true"><use href="#i-calendar"/></svg><span id="schedule"></span></span>
+            </div>
+          </section>
+          <section class="schedule-list" aria-labelledby="jobs-title">
+            <div class="section-title">
+              <h2 id="jobs-title" data-label="Jobs">Jobs</h2>
+              <button type="button" class="button-quiet" id="show-jobs" aria-expanded="false" aria-controls="job-list">
+                <span data-label="Show jobs">Show jobs</span><svg aria-hidden="true"><use href="#i-next"/></svg>
+              </button>
+              <small id="job-count"></small>
+            </div>
+            <div id="job-list"></div>
+          </section>
+        </div>
+        <section class="activity" aria-labelledby="activity-heading">
+          <div class="section-title">
+            <h2 id="activity-heading" data-label="Activity">Activity</h2>
+            <div class="filters" id="period" role="group" data-name="Chart period">
+              <button type="button" data-window="60" aria-pressed="false">1 min</button>
+              <button type="button" data-window="300" aria-pressed="true">5 min</button>
+              <button type="button" data-window="900" aria-pressed="false">15 min</button>
+            </div>
+          </div>
+          <section class="trend" data-name="Execution trends">
+            <div class="trend-heading">
+              <div class="metrics" role="group" data-name="Chart metric">
+                <button id="volume" aria-pressed="true"><strong></strong><span data-label="Runs">Runs</span></button>
+                <button id="latency" aria-pressed="false"><strong></strong> p95</button>
+              </div>
+              <div class="trend-legend"><span class="succeeded"></span><span class="unsuccessful"></span><span class="in-flight"></span></div>
+            </div>
+            <div class="trend-plot" role="group" data-name="Filter runs by time"></div>
+            <div class="trend-axis"><span></span><span></span><span></span></div>
+          </section>
+          <div class="filters activity-filters" role="group" data-name="Filter activity">
+            <button type="button" data-status="" aria-pressed="true" data-label="Recent">Recent</button>
+            <button type="button" data-status="Running" aria-pressed="false"><span data-label="Running">Running</span><b></b></button>
+            <button type="button" data-status="Failed" aria-pressed="false"><span data-label="Failures">Failures</span><b></b></button>
+            <button type="button" id="clear" hidden><span></span><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+          </div>
+          <div class="run-list"></div>
+          <div id="no-results" class="quiet-empty" hidden data-label="No matching executions">No matching executions</div>
+        </section>
+      </div>
+      <footer>
+        <a href="https://github.com/nathan5580/QuartzSupervisor#try-it-locally" data-label="Try the .NET example">Try the .NET example</a>
+        <a href="https://n8.lu/">n8 studio</a>
+      </footer>
+    </main>
+  </div>
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="section-title">
+      <h2 id="detail-title"></h2>
+      <form method="dialog"><button class="button-quiet" data-name="Close" aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></form>
+    </div>
+    <p id="description"></p>
+    <dl id="detail-values"></dl>
+    <p class="notice notice-error" id="error" hidden data-label="A sample record is missing its order number. Retry to simulate the correction.">A sample record is missing its order number. Retry to simulate the correction.</p>
+    <div class="row-actions">
+      <button id="run" class="button-primary" data-label="Run now">Run now</button>
+      <button id="pause" class="button-secondary" data-label="Pause">Pause</button>
+      <button id="cancel" class="button-danger" data-label="Cancel" hidden>Cancel</button>
+    </div>
+  </dialog>
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title" data-label="Pause scheduling?">Pause scheduling?</h2>
+    <p data-label="Active jobs can finish. Scheduled starts wait until you resume.">Active jobs can finish. Scheduled starts wait until you resume.</p>
+    <form method="dialog" class="row-actions">
+      <button class="button-secondary" value="reject" data-label="Cancel" autofocus>Cancel</button>
+      <button class="button-primary" value="accept" data-label="Standby">Standby</button>
+    </form>
+  </dialog>
+  <div id="status" role="status" aria-live="polite"></div>
+</body>
+</html>

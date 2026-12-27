@@ -3,11 +3,11 @@
 @inject DashboardBookmarks Bookmarks
 @{
     var pinned = Bookmarks.IsPinned(Job);
-    var label = pinned ? L["Remove favorite"] : Bookmarks.Full ? "30 favorites saved" : L["Add favorite"];
+    var label = pinned ? L["Remove favorite"] : Bookmarks.Full ? L["30 favorites saved"] : L["Add favorite"];
 }
 <button class="button-quiet bookmark" aria-pressed="@(pinned ? "true" : "false")" disabled="@(!pinned && Bookmarks.Full)"
         title="@L["Saved on this browser · Find favorites with Ctrl K or ⌘ K"]" @onclick="() => Bookmarks.ToggleAsync(Job)">
-    <DashboardIcon Name="star" />@label
+    <DashboardIcon Name="star" /><span>@label</span>
 </button>
 
 @code {

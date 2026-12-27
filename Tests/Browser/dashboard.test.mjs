@@ -318,6 +318,53 @@ test("per-profile languages, theme and compact view work behind a host prefix", 
     }
 });
 
+test("choose an existing job without leaving the schedule draft on desktop or mobile", { timeout: 60000 }, async t => {
+    const server = await start(t, embedded, { ASPNETCORE_ENVIRONMENT: "Development", Dashboard__Branding__Language: "fr" });
+    const root = server + "/quartz-supervisor/";
+    const page = await open(t, root, { viewport: { width: 1366, height: 768 } });
+    await page.locator('.page-title [data-state="Running"]').filter({ hasText: "En service" }).waitFor();
+    await page.goto(root + "trigger?create=true");
+    await page.locator('.app-shell[data-interactive="true"] #trigger-name').waitFor();
+    const fits = selector => page.locator(selector).evaluate(node => {
+        const { top, bottom } = node.getBoundingClientRect();
+        return top >= 0 && bottom <= innerHeight;
+    });
+    const preview = ".schedule-editor [type=submit]";
+    await page.locator("#trigger-name").fill("month-end");
+    await page.locator(".job-picker > button").click();
+    const search = page.locator("#job-choices input");
+    await search.fill("daily");
+    await search.press("Enter");
+    await page.locator(".job-choices button").filter({ hasText: "daily-summary" }).click();
+    await page.waitForFunction(() => document.getElementById("trigger-job-name").value === "daily-summary");
+    assert.equal(await page.locator("#trigger-job-group").inputValue(), "reports");
+    assert.equal(await page.locator("#trigger-name").inputValue(), "month-end");
+    await page.locator("#cron-pattern").selectOption("LastWeekday");
+    await page.locator("#trigger-zone").fill("Europe/Luxembourg");
+    await page.locator("#trigger-zone").blur();
+    await page.evaluate(() => { window.scrollTo(0, 0); return document.fonts.ready; });
+    assert.ok(await fits(preview));
+    await page.locator(preview).click();
+    await page.locator("#trigger-review-heading").waitFor();
+    await page.locator(".overlap-warning").filter({ hasText: "report-every-minute" }).waitFor();
+    assert.equal(await page.locator(".preview-list li").count(), 10);
+    await page.locator(".schedule-editor .form-actions .button-secondary").click();
+    await page.locator("#trigger-name").waitFor();
+    assert.equal(await page.locator("#trigger-zone").inputValue(), "Europe/Luxembourg");
+    assert.equal(await page.locator("#trigger-job-name").inputValue(), "daily-summary");
+    assert.equal(await page.locator("#trigger-name").inputValue(), "month-end");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    assert.ok(await fits("#trigger-zone"));
+    await page.locator(".schedule-options-toggle").click();
+    await page.locator("#trigger-priority").fill("8");
+    await page.locator(".schedule-options-toggle").click();
+    await page.locator(preview).click();
+    await page.locator("#trigger-review-heading").waitFor();
+    assert.equal(await page.locator(".schedule-review tr").filter({ hasText: "Priorité" }).locator("td").innerText(), "8");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
 test("visual cron builder keeps custom expressions and compares live schedules", { timeout: 60000 }, async t => {
     const server = await start(t, embedded, { ASPNETCORE_ENVIRONMENT: "Development" });
     const root = server + "/quartz-supervisor/";

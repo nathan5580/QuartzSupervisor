@@ -16,7 +16,7 @@ else
                     <h1 title="@_scheduler">@(Context.Selected?.NativeName ?? _scheduler)</h1>
                     @if (_overview is not null)
                     {
-                        <span class="status-badge" data-state="@_overview.Scheduler.Status"><span class="health-dot"></span>@L[_overview.Scheduler.Status]</span>
+                        <span class="status-badge" data-state="@_overview.Scheduler.Status"><span class="health-dot"></span>@L.SchedulerState(_overview.Scheduler.Status)</span>
                     }
                 </div>
                 @if (_overview is not null)

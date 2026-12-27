@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://n8.lu/apps/quartz-supervisor/">Gallery</a> ·
-  <a href="#try-it-locally">Try the demo</a> ·
+  <a href="https://n8.lu/apps/quartz-supervisor/demo/?lang=en">Try it online</a> ·
+  <a href="#try-it-locally">Run locally</a> ·
   <a href="#embed-beside-your-scheduler">Embed</a> ·
   <a href="#one-or-many-apis">Connect APIs</a> ·
   <a href="docs/configuration.md">Configure access &amp; logs</a>
@@ -28,6 +28,9 @@
 
 <p align="center">
   <a href="docs/images/dashboard-mobile.png">Mobile view</a> ·
+  <a href="docs/images/dashboard-fleet.png">Multiple APIs</a> ·
+  <a href="docs/images/dashboard-insights.png">Insights</a> ·
+  <a href="docs/images/dashboard-schedule.png">Schedule editor</a> ·
   <a href="docs/images/live-execution-timeline.png">Timeline</a> ·
   <a href="docs/images/dashboard-logs.png">Log viewer</a>
 </p>
@@ -44,6 +47,8 @@ Add [incidents, webhooks, SQL history or OpenTelemetry](docs/monitoring.md) as n
 
 ## Start here
 
+[Open the interactive demo](https://n8.lu/apps/quartz-supervisor/demo/?lang=en). Select **orders**, choose **Failed**, then retry the invoice job. The browser simulates both services in your tab and discards changes on reload. You can also [run it offline](Samples/Browser/README.md) or view the [gallery](https://n8.lu/apps/quartz-supervisor/).
+
 | Your setup | What to use |
 | --- | --- |
 | A .NET 11 or 10 web app with Quartz 4 | Install `QuartzSupervisor` and mount it in the existing host |
@@ -59,7 +64,7 @@ The solution uses SDK **11.0.101**, Quartz.NET **4.10.1** and a separate Quartz 
 
 With the [command-line tool](docs/viewer.md) installed, run `quartz-supervisor --demo`. Open [127.0.0.1:5210](http://127.0.0.1:5210/). The four sample jobs live in memory. Use `--api orders=https://orders.example/quartz-api` to connect a real scheduler in read-only mode.
 
-**Download a tested build.** Sign in to GitHub and open the latest successful [CI run on main](https://github.com/nathan5580/QuartzSupervisor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess). Under **Artifacts**, download **QuartzSupervisor-Demo.zip** and extract it. The [quick start](Samples/QuickStart/README.md) covers macOS, Linux and Windows. With the ASP.NET Core 11 runtime installed, run `bash launch.sh demo` or `bash launch.sh multi` from the extracted directory. The second command starts a Quartz 3 service, a Quartz 4 service and one local viewer.
+**Download a tested build.** Sign in to GitHub and open the latest successful [CI run on main](https://github.com/nathan5580/QuartzSupervisor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess). Under **Artifacts**, download **QuartzSupervisor-Demo.zip** and extract it. The [quick start](Samples/QuickStart/README.md) covers macOS, Linux and Windows. With the ASP.NET Core 11 runtime installed, run `dotnet QuartzSupervisor.Demo.dll demo` or `dotnet QuartzSupervisor.Demo.dll multi` from the extracted directory. The second command starts a Quartz 3 service, a Quartz 4 service and one local viewer.
 
 **From source**, use the .NET 11 SDK.
 
@@ -71,11 +76,11 @@ Open [the demo](http://127.0.0.1:5000/quartz-supervisor/). It runs in-memory job
 
 ### Install the local packages
 
-Version `0.9.0` is distributed as a local NuGet feed. Extract **QuartzSupervisor-NuGet** from the same [CI run](https://github.com/nathan5580/QuartzSupervisor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) or build it with the [contributor commands](CONTRIBUTING.md). Keep the packages together in the feed and retain your usual upstream sources. From the consuming project, register the local directory once and add the dashboard.
+Version `1.0.0-rc.1` is distributed as a local NuGet feed. Extract **QuartzSupervisor-NuGet** from the same [CI run](https://github.com/nathan5580/QuartzSupervisor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) or build it with the [contributor commands](CONTRIBUTING.md). Keep the packages together in the feed and retain your usual upstream sources. From the consuming project, register the local directory once and add the dashboard.
 
 ```sh
 dotnet nuget add source /absolute/path/to/packages --name quartz-supervisor-local
-dotnet add package QuartzSupervisor --version 0.9.0
+dotnet add package QuartzSupervisor --version 1.0.0-rc.1
 ```
 
 `QuartzSupervisor.Integration` is pulled in automatically. Align any direct Quartz 4 references in your application with 4.10.1. A project reference to `Libraries/QuartzSupervisor.Dashboard/QuartzSupervisor.Dashboard.csproj` also works.
@@ -118,7 +123,7 @@ app.UseAntiforgery();
 app.MapQuartzHttpApi("/quartz-api").RequireAuthorization("QuartzApi");
 ```
 
-On a Quartz 3 host, install `QuartzSupervisor.Quartz3` version `0.9.0`. Keep its existing Quartz service and authentication. The connector requires authentication and exposes read-only routes by default.
+On a Quartz 3 host, install `QuartzSupervisor.Quartz3` version `1.0.0-rc.1`. Keep its existing Quartz service and authentication. The connector requires authentication and exposes read-only routes by default.
 
 ```csharp
 using QuartzSupervisor.Quartz3;

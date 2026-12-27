@@ -15,7 +15,7 @@
         {
             var results = RunMetrics.From(row.Runs.Where(r => r.StartedUtc >= Data.Start && r.StartedUtc <= Data.End));
             <a href="@Context.Url("", row.Scheduler.Name)" class="report-run compare">
-                <span class="row-title"><strong>@row.Scheduler.NativeName</strong><small>@(row.Scheduler.Api is null ? L["Local"] : $"{row.Scheduler.Api} · {Context.EnvironmentOf(row.Scheduler)}")</small></span>
+                <span class="row-title"><strong>@row.Scheduler.Name</strong><small>@(row.Scheduler.Api is null ? L["Local"] : $"{Context.EnvironmentOf(row.Scheduler)} · Quartz {(row.Scheduler.IsBridge ? "3" : "4")}")</small></span>
                 <span><small>@L["Runs"]</small>@results.Count@(row.Partial ? "+" : "")</span>
                 <span><small>@L["Success"]</small>@results.SuccessLabel</span>
                 <span><small>p95</small>@RunMetrics.Duration(results.P95)</span>
@@ -24,14 +24,14 @@
                     @row.Running / @(row.Capacity?.ToString() ?? "—")
                     @if (row.Capacity is > 0)
                     {
-                        <meter min="0" max="@row.Capacity" value="@Math.Min(row.Running, row.Capacity.Value)" aria-label="Occupancy for @row.Scheduler.Name"></meter>
+                        <meter min="0" max="@row.Capacity" value="@Math.Min(row.Running, row.Capacity.Value)" aria-label="@L.Format("Occupancy for {0}", row.Scheduler.Name)"></meter>
                     }
                 </span>
                 <DashboardIcon Name="next" />
             </a>
         }
     </div>
-    <p class="help-text">Metrics use retained executions starting in the selected UTC window. Success compares completed and failed runs. Capacity reflects the connected node when available.</p>
+    <p class="help-text">@L["Success compares completed and failed runs in the selected UTC period. Capacity refers to the connected node."]</p>
 </section>
 <div class="analysis-grid">
     @foreach (var byDuration in new[] { true, false })
@@ -43,7 +43,7 @@
                 @if (top.Length == 0) { <p class="quiet-empty">@(byDuration ? L["No finished runs in this window."] : L["No failures observed in this window."])</p> }
                 @foreach (var (key, metrics) in top)
                 {
-                    var value = byDuration ? RunMetrics.Duration(metrics.P95) + " p95" : $"{metrics.Failed} of {metrics.Count}";
+                    var value = byDuration ? RunMetrics.Duration(metrics.P95) + " p95" : L.Format("{0} of {1}", metrics.Failed, metrics.Count);
                     var ratio = byDuration ? metrics.P95 / Math.Max(1, top[0].Values.P95 ?? 0) : (double)metrics.Failed / top[0].Values.Failed;
                     <a href="@Job(key.SchedulerName, key.JobGroup, key.JobName)">
                         <span class="row-title"><strong>@key.JobName</strong><small>@key.SchedulerName · @key.JobGroup</small></span>
@@ -72,13 +72,13 @@
             {
                 var day = Data.Start.UtcDateTime.Date.AddDays(i);
                 <div class="heat-row">
-                    <span>@day.ToString("dd MMM")</span>
+                    <span>@day.ToString("dd MMM", L.Culture)</span>
                     @for (int h = 0; h < 24; h++)
                     {
                         var count = grouped.GetValueOrDefault((day, h));
                         var time = new DateTimeOffset(day.AddHours(h), TimeSpan.Zero);
                         var target = (time, time.AddHours(1));
-                        var label = $"{time:dd MMM yyyy HH}:00 UTC · {count} runs";
+                        var label = $"{time.ToString("dd MMM yyyy HH", L.Culture)}:00 UTC · {count} {L.Amount("runs", count)}";
                         <button title="@label" aria-label="@label" disabled="@(count == 0)" data-outside="@(time > Data.End || time.AddHours(1) <= Data.Start ? "true" : null)"
                             style="@FormattableString.Invariant($"--intensity:{(count == 0 ? 0 : 20 + count * 80d / peak):0.0}%")"
                             @onclick="() => Selected.InvokeAsync(target)"></button>
@@ -86,7 +86,7 @@
                 </div>
             }
         </div>
-        <p class="help-text">Darker cells mark more activity. Busiest hour · @grouped.Values.DefaultIfEmpty().Max() starts. Select an hour to inspect its runs.</p>
+        <p class="help-text">@L.Format("Peak hour · {0} runs. Select an hour to see its executions.", grouped.Values.DefaultIfEmpty().Max())</p>
     }
 </section>
 <section class="forecast">
@@ -97,11 +97,11 @@
     {
         var groups = _scheduled.GroupBy(s => new DateTimeOffset(s.FireUtc.UtcTicks - s.FireUtc.UtcTicks % TimeSpan.TicksPerMinute, TimeSpan.Zero))
             .OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Take(5).ToArray();
-        <p class="help-text">@_scheduled.Length projected starts from @_calculated.UtcDateTime.ToString("HH:mm:ss") UTC. These are the busiest minutes.@(_limited ? " Some forecasts were unavailable or reached their limit." : "")</p>
+        <p class="help-text">@L.Format("{0} projected starts from {1} UTC. Busiest minutes shown below.", _scheduled.Length, _calculated.UtcDateTime.ToString("HH:mm:ss"))@(_limited ? " " + L["Some forecasts were unavailable or reached their limit."] : "")</p>
         @foreach (var group in groups)
         {
             <details class="forecast-group">
-                <summary>@group.Key.ToString("HH:mm") UTC · @group.Count() scheduled</summary>
+                <summary>@group.Key.ToString("HH:mm") UTC · @L.Format("{0} scheduled", group.Count())</summary>
                 @foreach (var trigger in group.Take(40))
                 {
                     <a href="@Job(trigger.SchedulerName, trigger.JobGroup, trigger.JobName)">@trigger.FireUtc.ToString("HH:mm:ss") · @trigger.SchedulerName · @trigger.JobName</a>

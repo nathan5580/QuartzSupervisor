@@ -45,10 +45,19 @@ internal sealed class DashboardText
 
     public string this[string label] => _column >= 0 && _translations.TryGetValue(label, out var words) ? words[_column] : label;
 
+    internal string SchedulerState(string state) => Language == "en" ? state : state switch
+    {
+        "Running" => this["Active"],
+        "Standby" => this["On standby"],
+        _ => this[state]
+    };
+
+    internal bool Singular(long count) => count == 1 || Language == "fr" && count == 0;
+
     internal string Amount(string label, long count)
     {
-        if (Language == "en") return label;
-        return this[count == 1 || Language == "fr" && count == 0 ? label + " one" : label];
+        if (Language == "en") return count == 1 && label == "runs" ? "run" : label;
+        return this[Singular(count) ? label + " one" : label];
     }
 
     internal string History(string text)

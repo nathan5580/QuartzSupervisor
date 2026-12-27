@@ -47,7 +47,8 @@ public sealed class QuartzSupervisorOptions
         return this;
     }
 
-    /// <summary>Explicitly allow administration. Also enables operations, retaining all configured policies.</summary>
+    /// <summary>Enable administration and operations. Without roles or a separate operations
+    /// policy, the administration policy also restricts operations.</summary>
     public QuartzSupervisorOptions AllowAdministration(string? policy = null)
     {
         AllowOperations();

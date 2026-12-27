@@ -1,8 +1,8 @@
 @page "/job"
 <PageTitle>@(Create ? L["Create job"] : Name ?? L["Job"]) · @Context.Title</PageTitle>
 <LiveRefresh Scheduler="@Context.SchedulerName" Refresh="LoadAsync" Enabled="@(!_acting && !Create)" />
-<main class="page" id="main-content" tabindex="-1">
-    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a href="@Context.Url("jobs")">@L["Jobs"]</a><span aria-hidden="true"> / </span><span>@(Create ? L["Create job"] : Name ?? L["Details"])</span></nav>
+<main class="page detail-page" id="main-content" tabindex="-1">
+    <nav class="breadcrumb detail-breadcrumb" aria-label="@L["Breadcrumb"]"><a href="@Context.Url("jobs")">@L["Jobs"]</a><span aria-hidden="true"> / </span><span>@(Create ? L["Create job"] : Name ?? L["Details"])</span></nav>
     <header class="page-heading"><div><h1>@(Create ? L["Create job"] : Name ?? L["Job details"])</h1><p class="page-description">@(Create ? L["Choose an implementation approved by this host."] : $"{Group ?? "DEFAULT"} · {Context.SchedulerName}")</p></div>
         @if (_job is not null)
         {
@@ -36,10 +36,10 @@
                     <div class="form-field"><label for="job-name">@L["Name"]</label><input id="job-name" @bind="_draft.Name" required maxlength="200" /></div>
                     <div class="form-field"><label for="job-group">@L["Group"]</label><input id="job-group" @bind="_draft.Group" required maxlength="200" /></div>
                     <div class="form-field"><label for="job-description">@L["Description"]</label><textarea id="job-description" @bind="_draft.Description" maxlength="2000"></textarea></div>
-                    <label class="check-field"><input type="checkbox" @bind="_draft.Durable" /> Durable — retain the job without a trigger</label>
-                    <label class="check-field"><input type="checkbox" @bind="_draft.RequestsRecovery" /> Request recovery after scheduler failure</label>
+                    <label class="check-field"><input type="checkbox" @bind="_draft.Durable" /> @L["Keep this job without a trigger"]</label>
+                    <label class="check-field"><input type="checkbox" @bind="_draft.RequestsRecovery" /> @L["Request recovery after scheduler failure"]</label>
                     <ParameterFields Schema="CreationSchema" Values="_draft.Parameters" Prefix="create-job" />
-                </div><p class="help-text">Creating a job does not run it. Add a trigger afterward or use Run now. A non-durable job is stored while awaiting its first schedule and is removed when its last trigger is deleted.</p>
+                </div><p class="help-text">@L["Add a trigger or use Run now after saving. A non-durable job is removed when you delete its last trigger."]</p>
                 <div class="form-actions"><button class="button-primary" type="submit">@(_acting ? L["Creating…"] : L["Create job"])</button><a class="button-quiet" href="@Context.Url("jobs")">@L["Cancel"]</a></div></fieldset>
             </form>
         }
@@ -48,41 +48,45 @@
     {
         <section class="panel panel-content" aria-label="@L["Operational state"]"><dl class="detail-grid">
             <div><dt>@L["State"]</dt><dd><span class="status-badge" data-state="@_job.Summary.State">@L[_job.Summary.State]</span></dd></div><div><dt>@L["Next run"]</dt><dd>@Time(_job.Summary.NextFireTimeUtc)</dd></div>
-            <div><dt>@L["Running"]</dt><dd>@_job.Summary.RunningCount</dd></div><div><dt>@L["Last result"]</dt><dd>@(_job.Summary.LastCompletedUtc is null ? L["No recorded result"] : _job.Summary.LastResult ?? (_job.Summary.LastRunFailed == true ? L["Failed"] : L["Completed"]))<span class="sub-cell">@Time(_job.Summary.LastCompletedUtc)</span></dd></div>
+            <div><dt>@L["Running"]</dt><dd>@_job.Summary.RunningCount</dd></div><div><dt>@L["Last result"]</dt><dd>@(_job.Summary.LastCompletedUtc is null ? L["No recorded result"] : _job.Summary.LastResult is { } result ? L[result] : (_job.Summary.LastRunFailed == true ? L["Failed"] : L["Completed"]))<span class="sub-cell">@Time(_job.Summary.LastCompletedUtc)</span></dd></div>
         </dl></section>
-        @if (_operate && _job.ParameterSchema.Count > 0)
-        {
-            <details class="panel panel-content run-options" id="run-job" open="@Run"><summary><DashboardIcon Name="play" /> @L["Run with parameters"]</summary><p class="help-text">@L["Run once with these values. Existing schedules stay unchanged."]</p>
-                <form @onsubmit="RunAsync" @onsubmit:preventDefault="true"><fieldset disabled="@_acting"><legend class="sr-only">@L["Run parameters"]</legend>
-                    <div class="form-grid"><ParameterFields Schema="_job.ParameterSchema" Values="_parameters" Prefix="run-job" AllowStoredValues="true" /></div>
-                    <div class="form-actions"><button class="button-primary" type="submit">@(_acting ? L["Working…"] : L["Run now"])</button></div>
-                </fieldset></form>
-            </details>
-        }
-        @if (_running.Count > 0)
-        {
-            <section class="panel panel-content" aria-labelledby="job-running-heading"><h2 id="job-running-heading">@L["Running executions"]</h2>
-                <ul class="detail-list">@foreach (var execution in _running) { <li @key="execution.Id"><a class="entity-link" href="@ExecutionUrl(execution)">Started @Time(execution.StartedUtc)</a><span> · @execution.InstanceId</span>@if (execution.Progress is not null) { <span> · @execution.Progress%</span> }<p>@execution.ProgressMessage</p></li> }</ul>
+        <div class="detail-columns">
+            <div class="detail-side">
+                @if (_operate && _job.ParameterSchema.Count > 0)
+                {
+                    <details class="panel panel-content run-options" id="run-job" open="@Run"><summary>@L["Run with parameters"]</summary><p class="help-text">@L["Run once with these values. Existing schedules stay unchanged."]</p>
+                        <form @onsubmit="RunAsync" @onsubmit:preventDefault="true"><fieldset disabled="@_acting"><legend class="sr-only">@L["Run parameters"]</legend>
+                            <div class="form-grid"><ParameterFields Schema="_job.ParameterSchema" Values="_parameters" Prefix="run-job" AllowStoredValues="true" /></div>
+                            <div class="form-actions"><button class="button-primary" type="submit">@(_acting ? L["Working…"] : L["Run now"])</button></div>
+                        </fieldset></form>
+                    </details>
+                }
+                @if (_running.Count > 0)
+                {
+                    <section class="panel panel-content" aria-labelledby="job-running-heading"><h2 id="job-running-heading">@L["Running executions"]</h2>
+                        <ul class="detail-list">@foreach (var execution in _running) { <li @key="execution.Id"><a class="entity-link" href="@ExecutionUrl(execution)">@L["Started"] @Time(execution.StartedUtc)</a><span> · @execution.InstanceId</span>@if (execution.Progress is not null) { <span> · @execution.Progress%</span> }<p>@execution.ProgressMessage</p></li> }</ul>
+                    </section>
+                }
+                <section class="panel panel-content" aria-labelledby="job-triggers-heading"><div class="panel-header"><h2 id="job-triggers-heading">@L["Schedules"]</h2>@if (_admin) { <a class="button-secondary" href="@NewTriggerUrl()">@L["Add trigger"]</a> }</div>
+                    @if (_job.Triggers.Any(x => x.State == "Paused") && _job.Triggers.Any(x => x.State != "Paused")) { <p class="notice">@L["Some schedules are paused. Pausing applies to all triggers. To resume just one, open its trigger."]</p> }
+                    @if (_job.Triggers.Count == 0) { <p class="text-muted">@L["No schedules. This job will only run when requested manually."]</p> }
+                    else { <div class="table-scroll" tabindex="0" role="region" aria-label="@L["Job schedules"]"><table class="record-table"><thead><tr><th scope="col">@L["Trigger"]</th><th scope="col">@L["State"]</th><th scope="col">@L["Next fire (UTC)"]</th></tr></thead><tbody>@foreach (var trigger in _job.Triggers) { <tr @key="(trigger.Group, trigger.Name)"><th scope="row"><a class="entity-link" href="@EntityUrl("trigger", trigger.Group, trigger.Name)">@trigger.Name</a><span class="sub-cell">@trigger.Group</span></th><td data-label="@L["State"]"><span class="status-badge" data-state="@trigger.State">@L[trigger.State]</span></td><td data-label="@L["Next fire"]">@Time(trigger.NextFireTimeUtc)</td></tr> }</tbody></table></div> }
+                </section>
+            </div>
+            <section class="panel panel-content" aria-labelledby="job-history-heading"><h2 id="job-history-heading">@L["Execution history"]</h2>
+                @if (_history is not null)
+                {
+                    <p class="help-text">@L.History(_history.Description)</p>@if (_history.Message is not null) { <p class="notice">@L[_history.Message]</p> }
+                    @if (_history.Available && _history.Page.Items.Count == 0) { <p class="text-muted">@L["No recorded executions on this page."]</p> }
+                    @if (_history.Page.Items.Count > 0) { <div class="table-scroll" tabindex="0" role="region" aria-label="@L["Job execution history"]"><table class="record-table"><thead><tr><th scope="col">@L["Started (UTC)"]</th><th scope="col">@L["Result"]</th><th scope="col">@L["Completed (UTC)"]</th><th scope="col">@L["Node"]</th></tr></thead><tbody>@foreach (var execution in _history.Page.Items) { <tr @key="execution.Id"><th scope="row" data-label="@L["Started (UTC)"]"><a class="entity-link" href="@ExecutionUrl(execution)">@Time(execution.StartedUtc)</a></th><td data-label="@L["Result"]">@L[execution.Status]</td><td data-label="@L["Completed"]">@Time(execution.CompletedUtc)</td><td data-label="@L["Node"]">@execution.InstanceId</td></tr> }</tbody></table></div> }
+                    <nav class="pager" aria-label="@L["Execution history pages"]">@if (_history.Page.Skip > 0) { <a class="button-secondary" href="@HistoryUrl(Math.Max(0, _history.Page.Skip - _history.Page.PageSize))">@L["Previous results"]</a> }@if (_history.Page.HasMore) { <a class="button-secondary" href="@HistoryUrl(_history.Page.Skip + _history.Page.PageSize)">@L["More results"]</a> }</nav>
+                }
             </section>
-        }
-        <section class="panel panel-content" aria-labelledby="job-triggers-heading"><div class="panel-header"><h2 id="job-triggers-heading">@L["Schedules"]</h2>@if (_admin) { <a class="button-secondary" href="@NewTriggerUrl()">@L["Add trigger"]</a> }</div>
-            @if (_job.Triggers.Any(x => x.State == "Paused") && _job.Triggers.Any(x => x.State != "Paused")) { <p class="notice">@L["Some schedules are paused. Pausing applies to all triggers. To resume just one, open its trigger."]</p> }
-            @if (_job.Triggers.Count == 0) { <p class="text-muted">@L["No schedules. This job will only run when requested manually."]</p> }
-            else { <div class="table-scroll" tabindex="0" role="region" aria-label="@L["Job schedules"]"><table class="record-table"><thead><tr><th scope="col">@L["Trigger"]</th><th scope="col">@L["State"]</th><th scope="col">@L["Next fire (UTC)"]</th></tr></thead><tbody>@foreach (var trigger in _job.Triggers) { <tr @key="(trigger.Group, trigger.Name)"><th scope="row"><a class="entity-link" href="@EntityUrl("trigger", trigger.Group, trigger.Name)">@trigger.Name</a><span class="sub-cell">@trigger.Group</span></th><td data-label="@L["State"]"><span class="status-badge" data-state="@trigger.State">@L[trigger.State]</span></td><td data-label="@L["Next fire"]">@Time(trigger.NextFireTimeUtc)</td></tr> }</tbody></table></div> }
-        </section>
-        <section class="panel panel-content" aria-labelledby="job-history-heading"><h2 id="job-history-heading">@L["Execution history"]</h2>
-            @if (_history is not null)
-            {
-                <p class="help-text">@L.History(_history.Description)</p>@if (_history.Message is not null) { <p class="notice">@L[_history.Message]</p> }
-                @if (_history.Available && _history.Page.Items.Count == 0) { <p class="text-muted">@L["No recorded executions on this page."]</p> }
-                @if (_history.Page.Items.Count > 0) { <div class="table-scroll" tabindex="0" role="region" aria-label="@L["Job execution history"]"><table class="record-table"><thead><tr><th scope="col">@L["Started (UTC)"]</th><th scope="col">@L["Result"]</th><th scope="col">@L["Completed (UTC)"]</th><th scope="col">@L["Node"]</th></tr></thead><tbody>@foreach (var execution in _history.Page.Items) { <tr @key="execution.Id"><th scope="row" data-label="@L["Started (UTC)"]"><a class="entity-link" href="@ExecutionUrl(execution)">@Time(execution.StartedUtc)</a></th><td data-label="@L["Result"]">@L[execution.Status]</td><td data-label="@L["Completed"]">@Time(execution.CompletedUtc)</td><td data-label="@L["Node"]">@execution.InstanceId</td></tr> }</tbody></table></div> }
-                <nav class="pager" aria-label="@L["Execution history pages"]">@if (_history.Page.Skip > 0) { <a class="button-secondary" href="@HistoryUrl(Math.Max(0, _history.Page.Skip - _history.Page.PageSize))">@L["Previous results"]</a> }@if (_history.Page.HasMore) { <a class="button-secondary" href="@HistoryUrl(_history.Page.Skip + _history.Page.PageSize)">@L["More results"]</a> }</nav>
-            }
-        </section>
+        </div>
         <details class="panel panel-content"><summary>@L["Configuration"]</summary><p>@_job.Summary.Description</p><dl class="detail-grid">
             <div><dt>@L["Implementation"]</dt><dd class="mono">@_job.JobType</dd></div><div><dt>@L["Durable"]</dt><dd>@(_job.Summary.Durable ? L["Yes"] : L["No"])</dd></div><div><dt>@L["Recovery requested"]</dt><dd>@(_job.Summary.RequestsRecovery ? L["Yes"] : L["No"])</dd></div>
             <div><dt>@L["Concurrent execution"]</dt><dd>@(_job.ConcurrentExecutionDisallowed ? L["Disallowed"] : L["Allowed"])</dd></div><div><dt>@L["Persist job data after execution"]</dt><dd>@(_job.PersistJobDataAfterExecution ? L["Yes"] : L["No"])</dd></div>
-            @foreach (var parameter in _job.ParameterSchema) { <div><dt>@parameter.Label</dt><dd>@(parameter.Sensitive ? L["Sensitive — hidden"] : _job.Parameters.GetValueOrDefault(parameter.Name, "Not set"))</dd></div> }
+            @foreach (var parameter in _job.ParameterSchema) { <div><dt>@parameter.Label</dt><dd>@(parameter.Sensitive ? L["Sensitive — hidden"] : _job.Parameters.GetValueOrDefault(parameter.Name, L["Not set"]))</dd></div> }
         </dl><p class="help-text">@L["Only parameters approved by the host are exposed. Job implementation and stored configuration are managed by the host."]</p></details>
         @if (_admin) { <details class="panel panel-content"><summary>@L["Destructive actions"]</summary><p>@L["Deleting this job also removes all its associated triggers. Running executions are not cancelled."]</p><button class="button-danger" disabled="@_acting" @onclick="DeleteAsync">@L["Delete job…"]</button></details> }
     }

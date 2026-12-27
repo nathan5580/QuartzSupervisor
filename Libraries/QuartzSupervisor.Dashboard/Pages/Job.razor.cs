@@ -58,13 +58,13 @@ public partial class Job : IDisposable
             _running = job is null ? [] : running.Where(x => x.JobGroup == job.Summary.Group && x.JobName == job.Summary.Name).ToArray();
             if (changed && job is not null) _parameters = job.Parameters.ToDictionary(x => x.Key, x => x.Value);
             if (string.IsNullOrEmpty(_draft.JobTypeKey) && types.Count > 0) _draft.JobTypeKey = types[0].Key;
-            if (!Create && job is null) _error = "Job not found. It may have been removed; return to Jobs or select another scheduler.";
+            if (!Create && job is null) _error = L["Job not found. Return to Jobs or select another scheduler."];
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception ex)
         {
             if (request != _request) return;
-            _error = $"Job unavailable. {DashboardErrors.Describe(ex)}";
+            _error = L.Format("Job unavailable. {0}", L[DashboardErrors.Describe(ex)]);
             _operate = _admin = false;
             _job = null; _history = null; _running = []; _types = [];
         }
@@ -97,7 +97,7 @@ public partial class Job : IDisposable
     {
         if (_job is null || _acting) return;
         var job = _job.Summary; var scheduler = Context.SchedulerName;
-        if (!await JS.ConfirmAsync($"Delete {job.Group} / {job.Name}?", $"This permanently removes the job and all its triggers from {scheduler}. Running jobs will continue.", "Delete job", true)
+        if (!await JS.ConfirmAsync(L.Format("Delete {0}?", $"{job.Group} / {job.Name}"), L.Format("This permanently removes the job and all its triggers from {0}. Running jobs will continue.", scheduler), L["Delete job"], true)
             || scheduler != Context.SchedulerName || _lifetime.IsCancellationRequested) return;
         await ActAsync(async selected =>
         {
@@ -113,10 +113,10 @@ public partial class Job : IDisposable
         try
         {
             await command(scheduler);
-            if (identity == _identity && scheduler == Context.SchedulerName) { _message = message; await LoadAsync(); }
+            if (identity == _identity && scheduler == Context.SchedulerName) { _message = L[message]; await LoadAsync(); }
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (identity == _identity) _error = $"Action failed. {DashboardErrors.Describe(ex)}"; }
+        catch (Exception ex) { if (identity == _identity) _error = L.Format("Action failed. {0}", L[DashboardErrors.Describe(ex)]); }
         finally { _acting = false; }
     }
     private static string Time(DateTimeOffset? time) => time?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'") ?? "—";

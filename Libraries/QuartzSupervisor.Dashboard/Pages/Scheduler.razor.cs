@@ -42,7 +42,7 @@ public partial class Scheduler : IDisposable
             await LoadAsync();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { _error = DashboardErrors.Describe(ex); _loading = false; }
+        catch (Exception ex) { _error = L[DashboardErrors.Describe(ex)]; _loading = false; }
     }
     private async Task LoadAsync()
     {
@@ -59,14 +59,14 @@ public partial class Scheduler : IDisposable
             if (canAudit)
             {
                 try { audit = await Queries.GetAuditAsync(scheduler, _lifetime.Token); }
-                catch (Exception ex) when (ex is not OperationCanceledException) { auditError = DashboardErrors.Describe(ex); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { auditError = L[DashboardErrors.Describe(ex)]; }
             }
             if (version != _version || _lifetime.IsCancellationRequested) return;
             _canAudit = canAudit;
             _details = details; _calendars = calendars; _audit = audit; _auditError = auditError; _error = null; _captured = DateTimeOffset.UtcNow;
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (version == _version) { _error = DashboardErrors.Describe(ex); _details = null; _calendars = []; _audit = []; } }
+        catch (Exception ex) { if (version == _version) { _error = L[DashboardErrors.Describe(ex)]; _details = null; _calendars = []; _audit = []; } }
         finally { if (version == _version) _loading = false; }
     }
     private void NewCalendar()
@@ -125,7 +125,7 @@ public partial class Scheduler : IDisposable
             _affected = existing?.AffectedTriggers ?? []; _prospective = prospective; _reviewed = true;
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (scheduler == _scheduler) _formError = DashboardErrors.Describe(ex); }
+        catch (Exception ex) { if (scheduler == _scheduler) _formError = L[DashboardErrors.Describe(ex)]; }
         finally { _acting = false; }
     }
     private async Task SaveAsync()
@@ -134,40 +134,40 @@ public partial class Scheduler : IDisposable
         var scheduler = _scheduler;
         var editor = _editor;
         var replace = _replace;
-        var action = replace ? "Replace" : "Create";
-        if (!await JS.ConfirmAsync($"{action} calendar {editor.Name}?", $"{scheduler} will recalculate the next run of each affected trigger.", $"{action} calendar")
+        var action = replace ? L["Replace calendar"] : L["Create calendar"];
+        if (!await JS.ConfirmAsync(L.Format(replace ? "Replace calendar {0}?" : "Create calendar {0}?", editor.Name), L.Format("{0} will recalculate the next run of each affected trigger.", scheduler), action)
             || scheduler != _scheduler || !ReferenceEquals(editor, _editor) || _lifetime.IsCancellationRequested) return;
         _acting = true;
         try
         {
             await Commands.SaveCalendarAsync(scheduler, editor, replace, _lifetime.Token);
             if (scheduler != _scheduler || !ReferenceEquals(editor, _editor)) return;
-            _editor = null; _message = $"Calendar '{editor.Name}' saved. Affected triggers have been recalculated."; await LoadAsync();
+            _editor = null; _message = L.Format("Calendar '{0}' saved. Affected triggers have been recalculated.", editor.Name); await LoadAsync();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (scheduler == _scheduler) _formError = DashboardErrors.Describe(ex); }
+        catch (Exception ex) { if (scheduler == _scheduler) _formError = L[DashboardErrors.Describe(ex)]; }
         finally { _acting = false; }
     }
     private async Task DeleteAsync(CalendarDetails calendar)
     {
         if (_acting || _details?.Capabilities.CanAdminister != true) return;
         var scheduler = _scheduler;
-        if (!await JS.ConfirmAsync($"Delete calendar {calendar.Definition.Name}?", $"This permanently removes the calendar from {scheduler}. Quartz keeps calendars that triggers still use.", "Delete calendar", true)
+        if (!await JS.ConfirmAsync(L.Format("Delete calendar {0}?", calendar.Definition.Name), L.Format("This permanently removes the calendar from {0}. Quartz keeps calendars that triggers still use.", scheduler), L["Delete calendar"], true)
             || scheduler != _scheduler || _lifetime.IsCancellationRequested) return;
         _acting = true;
         try
         {
             var deleted = await Commands.DeleteCalendarAsync(scheduler, calendar.Definition.Name, _lifetime.Token);
             if (scheduler != _scheduler) return;
-            _message = deleted ? $"Calendar '{calendar.Definition.Name}' deleted." : "Calendar was not found; it may already have been deleted.";
+            _message = deleted ? L.Format("Calendar '{0}' deleted.", calendar.Definition.Name) : L["Calendar was not found. It may already have been deleted."];
             if (_editor?.Name == calendar.Definition.Name) _editor = null;
             await LoadAsync();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (scheduler == _scheduler) _error = DashboardErrors.Describe(ex); }
+        catch (Exception ex) { if (scheduler == _scheduler) _error = L[DashboardErrors.Describe(ex)]; }
         finally { _acting = false; }
     }
     private string TriggerUrl(TriggerSummary trigger) => Context.Url("trigger", _scheduler, new Dictionary<string, string?> { ["group"] = trigger.Group, ["name"] = trigger.Name });
-    private static string Time(DateTimeOffset? value) => value?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'") ?? "Not reported";
+    private string Time(DateTimeOffset? value) => value?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'") ?? L["Not reported"];
     public void Dispose() { ++_version; _lifetime.Cancel(); _lifetime.Dispose(); }
 }

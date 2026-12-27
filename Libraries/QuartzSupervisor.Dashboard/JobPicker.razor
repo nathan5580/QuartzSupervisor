@@ -1,0 +1,97 @@
+@implements IDisposable
+@inject ISchedulerDashboardQueries Queries
+
+<div class="job-picker">
+    <button class="button-quiet" type="button" aria-expanded="@(_open ? "true" : "false")" aria-controls="job-choices" @onclick="ToggleAsync">
+        <DashboardIcon Name="search" /> @L["Browse jobs"]
+    </button>
+    <div id="job-choices" hidden="@(!_open)">
+        @if (_open)
+        {
+            <input @ref="_search" type="search" form="job-lookup" maxlength="200" value="@_query" autocomplete="off"
+                   @oninput="SearchAsync" @onkeydown="KeyDown" aria-label="@L["Search jobs"]" placeholder="@L["Search jobs"]" />
+            @if (_error is not null) { <p class="help-text" role="alert">@_error</p> }
+            else if (_page is null) { <p class="help-text" role="status">@L["Loading…"]</p> }
+            else
+            {
+                @if (_page.Items.Count == 0) { <p class="help-text" role="status">@L["No matching jobs."]</p> }
+                <div class="job-choices" role="group" aria-label="@L["Jobs"]">
+                    @foreach (var job in _page.Items)
+                    {
+                        <button type="button" @key="(job.Group, job.Name)" @onclick="() => ChooseAsync(job)">
+                            <span>@job.Group</span> <strong>@job.Name</strong>
+                        </button>
+                    }
+                </div>
+                @if (_page.Skip > 0) { <button type="button" class="button-quiet" @onclick="() => LoadAsync(Math.Max(0, _page.Skip - _page.PageSize))">@L["Previous results"]</button> }
+                @if (_page.HasMore) { <button type="button" class="button-quiet" @onclick="() => LoadAsync(_page.Skip + _page.PageSize)">@L["More results"]</button> }
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Scheduler { get; set; } = "";
+    [Parameter, EditorRequired] public EventCallback<JobSummary> Chosen { get; set; }
+    private DashboardPage<JobSummary>? _page;
+    private CancellationTokenSource? _pending;
+    private ElementReference _search;
+    private string _query = "";
+    private string? _error;
+    private bool _open, _focus;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focus || !_open) return;
+        _focus = false;
+        await _search.FocusAsync();
+    }
+
+    private void KeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape") Close();
+    }
+    private Task ToggleAsync()
+    {
+        if (_open) { Close(); return Task.CompletedTask; }
+        _open = _focus = true;
+        return LoadAsync(0);
+    }
+    private Task ChooseAsync(JobSummary job)
+    {
+        Close();
+        return Chosen.InvokeAsync(job);
+    }
+    private Task SearchAsync(ChangeEventArgs args)
+    {
+        _query = args.Value?.ToString() ?? "";
+        return LoadAsync(0, true);
+    }
+    private async Task LoadAsync(int skip, bool delay = false)
+    {
+        _pending?.Cancel();
+        using var request = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        _pending = request;
+        _error = null;
+        _page = null;
+        try
+        {
+            if (delay) await Task.Delay(250, request.Token);
+            var results = await Queries.GetJobsAsync(Scheduler, _query, skip, request.Token);
+            if (_pending == request) _page = results;
+        }
+        catch (Exception ex)
+        {
+            if (_pending == request) _error = L[DashboardErrors.Describe(ex)];
+        }
+        finally { if (_pending == request) _pending = null; }
+    }
+    private void Close()
+    {
+        _open = _focus = false;
+        _pending?.Cancel();
+        _pending = null;
+        _page = null;
+    }
+    public void Dispose() => Close();
+}

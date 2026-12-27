@@ -4,39 +4,34 @@ Décompressez l’archive, puis choisissez l’un des deux exemples. Les applica
 
 ## Essayer sur un poste local
 
-Sur macOS, ouvrez `Demo.command` ou `Multi-API.command`. Depuis le Terminal, macOS et Linux acceptent aussi les commandes suivantes à la racine du dossier.
+Le lanceur choisit la langue du navigateur. Les commandes suivantes imposent le français et fonctionnent sur macOS, Windows et Linux, à la racine du dossier décompressé.
 
 | Commande | Démonstration |
 | --- | --- |
-| `bash launch.sh demo` | Un tableau de bord embarqué avec quatre jobs Quartz 4 et leurs contrôles |
-| `bash launch.sh multi` | Deux API distinctes, Quartz 3 avec commandes pour `stock` et Quartz 4 en lecture seule pour `orders` |
+| `dotnet QuartzSupervisor.Demo.dll demo fr` | Un tableau de bord intégré et quatre tâches Quartz 4 |
+| `dotnet QuartzSupervisor.Demo.dll multi fr` | Deux API distinctes, Quartz 3 avec commandes pour `stock` et Quartz 4 en lecture seule pour `orders` |
 
-Le terminal affiche le lien local avec un port libre. Le navigateur s’ouvre automatiquement sur Mac. Le mode multi-API utilise OpenSSL pour créer deux jetons éphémères. Il n’envoie rien à vos services.
+Sur macOS, ouvrez `Demo.command` ou `Multi-API.command`. Sur Windows, ouvrez `Demo.cmd` ou `Multi-API.cmd`. Sur macOS et Linux, vous pouvez aussi utiliser `bash launch.sh demo fr` et `bash launch.sh multi fr`.
 
-Dans la démo simple, ouvrez **Overview** puis lancez `daily-summary` depuis **Jobs** pour suivre sa progression. Basculez le graphique entre le nombre d’exécutions et la durée p95. Cliquez sur une barre pour explorer la période correspondante. Le job `validation-example` échoue volontairement pour illustrer le diagnostic. Les données de ces exemples sont en mémoire et les commandes ouvertes en local. Arrêtez les processus avec **Ctrl+C**.
+Le terminal affiche le lien local avec un port libre. Le navigateur s’ouvre automatiquement sur Mac et Windows, sauf si vous définissez `QS_OPEN=0`. Ajoutez `--check` à la commande pour vérifier le démarrage puis arrêter les services. Le mode multi-API crée deux jetons éphémères en mémoire. Les exemples autorisent les commandes anonymes et doivent rester sur votre poste.
 
-Sous Windows, ouvrez PowerShell dans le dossier décompressé et lancez la démo avec les deux commandes suivantes.
+Dans la démo simple, lancez `daily-summary` depuis **Tâches**. Ouvrez **Accueil** pour suivre sa progression. Basculez le graphique entre le nombre d’exécutions et la durée p95. Cliquez sur une barre pour explorer la période correspondante. La tâche `validation-example` échoue volontairement pour illustrer le diagnostic.
 
-```powershell
-cd Embedded
-dotnet Embedded.dll --environment Development --urls http://127.0.0.1:5284
-```
-
-Ouvrez [la démo](http://127.0.0.1:5284/quartz-supervisor/). Gardez ces exemples sur la machine locale.
+Avec les deux API, mettez `stock` en veille et vérifiez que `orders` continue à fonctionner. Les deux planificateurs portent le même nom. Arrêtez tous les processus de démonstration avec **Ctrl+C**.
 
 ## Connecter vos propres services
 
 Une API Quartz.NET 4 peut exposer l’API HTTP officielle. Un service Quartz.NET 3 peut exposer le connecteur `QuartzSupervisor.Quartz3`. L’URL doit inclure le préfixe de la route. L’observateur autonome démarre en lecture seule à [cette adresse locale](http://127.0.0.1:5210/).
 
 ```sh
-bash launch.sh viewer --Api https://orders.example/quartz-api
+bash launch.sh viewer --api https://orders.example/quartz-api
 ```
 
 Sur Windows ou sans Bash, lancez la DLL depuis son dossier.
 
 ```sh
 cd Standalone
-dotnet QuartzSupervisor.Standalone.dll --Api https://orders.example/quartz-api
+dotnet QuartzSupervisor.Standalone.dll --api https://orders.example/quartz-api
 ```
 
 Pour une API, fournissez le jeton via la variable d’environnement `Token`. Pour plusieurs API, configurez par exemple `Apis__orders__Url`, `Apis__orders__Token`, `Apis__stock__Url` et `Apis__stock__Token`, puis lancez l’observateur sans `--Api`. Utilisez HTTPS pour chaque service distant. Les jetons restent côté serveur. Les paramètres `--Logs:MinimumLevel Warning` et `--Logs:Enabled false` permettent de limiter les journaux.

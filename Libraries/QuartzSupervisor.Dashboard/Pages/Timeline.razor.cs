@@ -66,13 +66,13 @@ public partial class Timeline : IAsyncDisposable
             await LoadAsync();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { _error = DashboardErrors.Describe(ex); _loading = false; }
+        catch (Exception ex) { _error = L[DashboardErrors.Describe(ex)]; _loading = false; }
     }
 
     private async Task LoadAsync()
     {
         if (_scheduler.Length == 0) return;
-        if (_to <= _from || _to - _from > TimeSpan.FromDays(31)) { _error = "Choose an end after the start, with a range of at most 31 days."; _loading = false; return; }
+        if (_to <= _from || _to - _from > TimeSpan.FromDays(31)) { _error = L["Choose an end after the start, with a range of at most 31 days."]; _loading = false; return; }
         if (_follow)
         {
             var half = (_to - _from) / 2;
@@ -89,7 +89,7 @@ public partial class Timeline : IAsyncDisposable
             _inventoryTruncated = data.InventoryTruncated; _error = null;
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { if (version == _version) { _error = DashboardErrors.Describe(ex); _data = null; _jobs = []; _triggers = []; } }
+        catch (Exception ex) { if (version == _version) { _error = L[DashboardErrors.Describe(ex)]; _data = null; _jobs = []; _triggers = []; } }
         finally { if (version == _version) _loading = false; }
     }
 
@@ -234,7 +234,7 @@ public partial class Timeline : IAsyncDisposable
     {
         if (_inputTo <= _inputFrom || _inputTo - _inputFrom > TimeSpan.FromDays(31))
         {
-            _error = "Choose an end after the start, with a range of at most 31 days.";
+            _error = L["Choose an end after the start, with a range of at most 31 days."];
             return;
         }
         _follow = _custom = false;
