@@ -113,7 +113,7 @@ public partial class Overview : IDisposable
         _ => L["Periodic refresh · last successful snapshot"]
     };
 
-    private string Count(int count, string noun) => $"{count} {L[count == 1 ? noun : noun + "s"]}";
+    private string Count(int count, string noun) => $"{count} {L[L.Singular(count) ? noun : noun + "s"]}";
     private void Filter(int index) { _filter = index; _take = 8; }
     private string Pressed(int index) => _filter == index ? "true" : "false";
     private string FailureCount => _failures?.Available != true ? "—" : _failures.Page.Items.Count + (_failures.Page.HasMore ? "+" : "");

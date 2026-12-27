@@ -573,6 +573,7 @@ test("standalone viewer isolates credentials and groups Quartz 3 and 4 APIs by a
     await page.getByRole("combobox", { name: "Environment" }).selectOption("Production");
     await page.waitForFunction(() => document.querySelectorAll(".source-link").length === 1);
     assert.match(await page.locator(".source-row").innerText(), /beta/);
+    assert.equal(await page.locator(".health-primary small").innerText(), "1 job · 1 trigger");
     await page.getByRole("combobox", { name: "Environment" }).selectOption("");
     await page.waitForFunction(() => document.querySelectorAll(".source-link").length === 2);
     // Keep an independent monitoring circuit on the directory during a command.

@@ -9,6 +9,7 @@
     var active = Data.Sources.Where(r => r.Overview is not null).ToArray();
     var missing = Data.Sources.Where(r => r.Status == "Unavailable").ToArray();
     var jobs = active.Sum(r => (long)r.Overview!.JobCount);
+    var triggers = active.Sum(r => (long)r.Overview!.TriggerCount);
     var late = active.Sum(r => r.Late);
     var counts = Data.Intervals(_capacity);
     var max = Math.Max(1, counts.Max(i => Value(i.Metrics)));
@@ -18,7 +19,7 @@
         <div class="health-primary">
             <span><DashboardIcon Name="pulse" />@L["Running now"]</span>
             <strong>@active.Sum(r => r.Running)</strong>
-            <small>@jobs @L["jobs"] · @active.Sum(r => (long)r.Overview!.TriggerCount) @L["triggers"]</small>
+            <small>@jobs @L[L.Singular(jobs) ? "job" : "jobs"] · @triggers @L[L.Singular(triggers) ? "trigger" : "triggers"]</small>
         </div>
         <div>
             <span>@L["Success rate"]</span>
@@ -33,7 +34,7 @@
         <div class="health-incidents" data-alert="@(late + missing.Length + m.Failed > 0 ? "yes" : "no")">
             <span>@L["Needs attention"]</span>
             <strong>@m.Failed <em>@L[L.Singular(m.Failed) ? "failed run" : "failed runs"]</em></strong>
-            <small title="@L["Eligible triggers more than one minute past their next fire time"]">@late @L[late == 1 ? "late trigger" : "late triggers"] · @missing.Length @L["offline"]</small>
+            <small title="@L["Eligible triggers more than one minute past their next fire time"]">@late @L[L.Singular(late) ? "late trigger" : "late triggers"] · @missing.Length @L["offline"]</small>
         </div>
     </section>
     @if (missing.Length != 0)
@@ -48,7 +49,7 @@
                 {
                     <button aria-pressed="@Pressed(_metric == metric)" @onclick="() => _metric = metric">
                         @if (metric == "Runs") { <strong>@m.Count@(Data.Partial ? "+" : "")</strong> }
-                        @L[metric]
+                        @(metric == "Runs" ? L.Amount("runs", m.Count) : L[metric])
                     </button>
                 }
             </div>

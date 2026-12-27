@@ -30,7 +30,7 @@ else
                         <a href="@Context.Url("triggers")">@Count(_overview.TriggerCount, "trigger")</a>
                         @if (_overview.LateTriggers > 0)
                         {
-                            <a class="late-notice" href="@Context.Url("triggers")">@_overview.LateTriggers @L["late triggers"]</a>
+                            <a class="late-notice" href="@Context.Url("triggers")">@_overview.LateTriggers @L[L.Singular(_overview.LateTriggers) ? "late trigger" : "late triggers"]</a>
                         }
                         @{ var channel = Updates.GetFreshness(_scheduler).Mode; }
                         <span class="live-label" data-mode="@channel" title="@ChannelDescription(channel)">
