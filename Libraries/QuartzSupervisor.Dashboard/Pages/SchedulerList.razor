@@ -36,6 +36,7 @@
         else
         {
             <a class="text-action" href="@Context.Url()"><DashboardIcon Name="pulse" /> Overview</a>
+            @if (Context.ArchiveAvailable) { <a class="text-action" href="@Context.Url("archive")">Archive</a> }
         }
         <div class="filters" role="group" aria-label="Report period">
             @foreach (var (value, label) in (Analyze ? new[] { (5, "5m"), (60, "1h"), (1440, "24h"), (10080, "7d"), (43200, "30d") }
@@ -219,6 +220,8 @@
             var start = Start;
             var end = _end;
             var limit = Math.Clamp(10000 / Math.Max(1, _rows.Length), 20, Analyze ? 1000 : 150);
+            var archiveLimit = Analyze && Context.ArchiveAvailable && Context.Archive is { Executions: true, IncludeTargets: true }
+                ? Math.Clamp(10000 / Math.Max(1, _rows.Length), 1, 10000) : 0;
             var sources = _rows.Select(r => r.Scheduler).ToArray();
             var updatedAt = Environment.TickCount64 - 200;
             var indexes = Enumerable.Range(0, sources.Length).Where(i => changes is null || changes.Contains(sources[i].Name));
@@ -227,7 +230,8 @@
             {
                 var scheduler = sources[index];
                 if (scheduler.Issue is not null) return;
-                var result = await SourceRow.LoadAsync(Queries, scheduler, start, end, limit, Analyze, token);
+                var result = await SourceRow.LoadAsync(Queries, scheduler, start, end, limit, Analyze, token,
+                    archiveLimit, changes is null ? null : _rows[index]);
                 // Make ready targets usable even if another API is still waiting for its timeout.
                 await InvokeAsync(() =>
                 {

@@ -4,7 +4,8 @@ using Quartz;
 namespace QuartzSupervisor.Integration;
 
 internal sealed class SchedulerDashboardQueries(DashboardBackend backend, RemoteDirectory directory, ISchedulerDashboardAccess access,
-    DashboardAudit audit, DashboardJournal journal, ISchedulerDashboardUpdates updates, IOptions<ExecutionHistoryOptions> historyOptions) : ISchedulerDashboardQueries
+    DashboardAudit audit, DashboardJournal journal, ISchedulerDashboardUpdates updates, IOptions<ExecutionHistoryOptions> historyOptions,
+    AlertLedger alerts, SupervisorRecorder recorder) : ISchedulerDashboardQueries
 {
     public Task<IReadOnlyList<SchedulerSummary>> GetSchedulersAsync(CancellationToken ct) => SchedulersAsync(false, ct);
     public Task<IReadOnlyList<SchedulerSummary>> RefreshSchedulersAsync(CancellationToken ct) => SchedulersAsync(true, ct);
@@ -480,6 +481,20 @@ internal sealed class SchedulerDashboardQueries(DashboardBackend backend, Remote
             }
         }
         return journal.Read(schedulerName);
+    }
+
+    public async Task<IReadOnlyList<SupervisorAlert>> GetAlertsAsync(string schedulerName, CancellationToken ct)
+    {
+        await access.AuthorizeAsync(schedulerName, DashboardPermission.View, ct).ConfigureAwait(false);
+        return alerts.Read(schedulerName);
+    }
+
+    public async Task<IReadOnlyList<SupervisorRecord>> GetArchiveAsync(ArchiveQuery query, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (query.Kind == RecordKind.Audit) await access.AuthorizeAuditAsync(query.Scheduler, ct).ConfigureAwait(false);
+        else await access.AuthorizeAsync(query.Scheduler, query.Kind == RecordKind.Log ? DashboardPermission.ViewLogs : DashboardPermission.View, ct).ConfigureAwait(false);
+        return await recorder.ReadAsync(query, ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<DashboardAuditEntry>> GetAuditAsync(string schedulerName, CancellationToken ct)

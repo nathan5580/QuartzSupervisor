@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>QuartzSupervisor.Sqlite</PackageId>
+    <Description>SQLite archive for Quartz Supervisor. Persist selected scheduler records locally across restarts.</Description>
+    <PackageTags>quartz;quartznet;dashboard;monitoring;sqlite</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../QuartzSupervisor.Persistence/QuartzSupervisor.Persistence.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+  </ItemGroup>
+</Project>

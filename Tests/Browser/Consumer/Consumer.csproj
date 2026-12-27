@@ -7,5 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="QuartzSupervisor" VersionOverride="$(PackageVersion)" />
+    <PackageReference Include="QuartzSupervisor.Sqlite" VersionOverride="$(PackageVersion)" />
+    <PackageReference Include="QuartzSupervisor.OpenTelemetry" VersionOverride="$(PackageVersion)" />
   </ItemGroup>
 </Project>

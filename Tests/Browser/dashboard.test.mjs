@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
@@ -89,6 +90,31 @@ for (const tfm of ["net11.0", "net10.0"]) {
         await page.locator('.page-title [data-state="Running"]').waitFor();
     });
 }
+
+test("optional archive, live updates and analysis share the packaged application", { timeout: 60000 }, async t => {
+    const dir = await mkdtemp(resolve(tmpdir(), "quartz-archive-"));
+    const server = await start(t, "artifacts/browser/net11.0/Consumer.dll", { TestArchive: resolve(dir, "host.sqlite") });
+    t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 3 }));
+    const url = server + "/acme/admin/schedules/";
+    const page = await open(t, url);
+    await page.locator('.primary-nav a[href*="/jobs"]').click();
+    await page.getByRole("button", { name: "Run now · sample (DEFAULT)" }).click();
+    await page.locator(".notice-success").waitFor();
+    await page.locator(".brand").click();
+    await page.getByRole("link", { name: "Archive", exact: true }).first().click();
+    await page.locator(".archive").waitFor();
+    for (let i = 0; i < 20 && !await page.locator(".archive-row").count(); i++) {
+        await page.waitForTimeout(300);
+        await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    }
+    await page.locator(".archive-row").filter({ hasText: "sample" }).first().waitFor();
+    await page.getByRole("searchbox", { name: "Filter loaded records" }).fill("wrong-target");
+    await page.locator(".archive-row").first().waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Connection", exact: true }).click();
+    await page.locator(".archive-row").filter({ hasText: "Running" }).first().waitFor();
+    await page.goto(url + "insights");
+    await page.getByText(/Includes retained runs/).waitFor();
+});
 
 const embedded = "Samples/Embedded/bin/Release/net11.0/Embedded.dll";
 

@@ -118,3 +118,15 @@
 }
 .bookmark[aria-pressed=true] svg, .pinned-job svg { fill: #ffce58; stroke: #8c5c00; }
 :root[data-theme=dark] .bookmark[aria-pressed=true] svg, :root[data-theme=dark] .pinned-job svg { stroke: #ffce58; }
+.incident-list { margin: 14px 0 20px; border-radius: 18px; padding: 10px 18px; background: var(--surface); }
+.incident-list summary { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-weight: 630; cursor: pointer; color: var(--accent); }
+.incident-list summary::after { content: "+"; margin-left: auto; font-size: 19px; line-height: 1; }
+.incident-list[open] summary::after { content: "−"; }
+.incident-list[data-open=true] summary { color: var(--danger); }
+.incident-list article, .archive-row { display: grid; align-items: center; grid-template-columns: 1fr 1.1fr 1.4fr auto; gap: 12px; padding: 13px 0; font-size: 13px; overflow-wrap: anywhere; border-top: 1px solid var(--border); }
+.archive-row { padding-inline: 20px; }
+.incident-list time, .archive-row time { color: var(--muted); font-size: 12px; }
+.archive .filters, .analysis-links { flex-wrap: wrap; }
+@media (max-width: 760px) {
+    .archive-row, .incident-list article { grid-template-columns: 1fr; gap: 6px; }
+}

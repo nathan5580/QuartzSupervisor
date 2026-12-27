@@ -3,7 +3,7 @@
 <PageTitle>Scheduler · @Context.Title</PageTitle>
 <LiveRefresh Scheduler="@_scheduler" Refresh="LoadAsync" Enabled="@(!_acting && _editor is null)" />
 <main class="page" id="main-content" tabindex="-1">
-    <nav class="breadcrumb" aria-label="Breadcrumb"><a href="@Context.Url("", _scheduler)">Overview</a><span aria-hidden="true"> / </span><span>Scheduler</span></nav>
+    <nav class="breadcrumb" aria-label="Breadcrumb"><a href="@Context.Url("", _scheduler)">Overview</a><span aria-hidden="true"> / </span><span>Scheduler</span>@if (Context.ArchiveAvailable) { <span aria-hidden="true"> / </span><a href="@Context.Url("archive")">Archive</a> }</nav>
     <header class="page-heading"><div><h1>Scheduler</h1><p class="page-description">Configuration, observable nodes, calendars, and administrative activity.</p></div><button class="button-secondary" @onclick="LoadAsync" disabled="@_loading">Refresh</button></header>
     @if (_error is not null) { <p class="notice notice-error" role="alert">@_error</p> }
     @if (_message is not null) { <p class="notice notice-success" role="status">@_message</p> }

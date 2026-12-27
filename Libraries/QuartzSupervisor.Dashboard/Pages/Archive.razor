@@ -1,0 +1,107 @@
+@page "/archive"
+@implements IDisposable
+@inject ISchedulerDashboardQueries Queries
+@inject DashboardContext Context
+
+<PageTitle>Archive · @Context.Title</PageTitle>
+<main class="page archive" id="main-content" tabindex="-1">
+    <nav class="breadcrumb" aria-label="Breadcrumb"><a href="@Context.Url()">Overview</a> / Archive</nav>
+    <header class="page-heading">
+        <div><h1>Archive</h1><p class="page-description">@Context.SchedulerName · @Context.Archive.Retention.TotalDays.ToString("0.#") days of retention</p></div>
+        <button class="button-secondary" disabled="@_busy" @onclick="ReloadAsync">Refresh</button>
+    </header>
+    @if (!Context.ArchiveAvailable)
+    {
+        <p class="quiet-empty">This host has no archive configured.</p>
+    }
+    else
+    {
+        <div class="directory-tools">
+            <div role="group" aria-label="Archive categories" class="filters">
+                @foreach (var kind in _kinds)
+                {
+                    <button aria-pressed="@(_kind == kind ? "true" : "false")" @onclick="() => ChooseAsync(kind)">@kind</button>
+                }
+            </div>
+            <select class="log-kind" @bind="_days" @bind:after="ReloadAsync" aria-label="Time range">
+                <option value="1">Last day</option><option value="7">7 days</option><option value="30">30 days</option>
+                <option value="0">All retained</option>
+            </select>
+        </div>
+        @if (_error is not null) { <p class="notice notice-error">@_error</p> }
+        @if (_busy) { <p role="status">Reading archive…</p> }
+        @if (_rows.Count > 0)
+        {
+            <input type="search" aria-label="Filter loaded records" placeholder="Search loaded records" @bind="_search" @bind:event="oninput" />
+            <div class="report-runs">
+                @foreach (var row in Visible)
+                {
+                    <article @key="row.Id" class="archive-row">
+                        <time>@row.TimestampUtc.UtcDateTime.ToString("dd MMM yyyy HH:mm:ss") UTC</time>
+                        <strong>@row.EventName</strong>
+                        <span>@row.Target @row.Actor</span>
+                        @if (row.Execution is { CompletedUtc: { } end } run) { <span>@DashboardTime.Duration(end - run.StartedUtc)</span> }
+                        @if (row.Alert is { } alert) { <span>@alert.Summary</span> }
+                    </article>
+                }
+            </div>
+            @if (_rows.Count == _take && _take < 10000)
+            {
+                <button class="button-secondary" @onclick="MoreAsync">Read older records</button>
+            }
+            <p class="help-text">@Visible.Count() matching records · @_rows.Count loaded · newest first</p>
+        }
+        else if (!_busy && _error is null) { <p class="quiet-empty">No retained entries for the selected category and period.</p> }
+    }
+</main>
+
+@code {
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly List<RecordKind> _kinds = [];
+    private IReadOnlyList<SupervisorRecord> _rows = [];
+    private string _search = "";
+    private int _take = 200, _version, _days = 7;
+    private RecordKind _kind;
+    private string? _error;
+    private bool _busy;
+    private IEnumerable<SupervisorRecord> Visible => _rows.Where(r => string.IsNullOrWhiteSpace(_search)
+        || $"{r.EventName} {r.Target} {r.Actor}".Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Context.ArchiveAvailable) return;
+        var config = Context.Archive;
+        if (config.Executions) _kinds.Add(RecordKind.Execution);
+        if (config.Connections) _kinds.Add(RecordKind.Connection);
+        if (config.Alerts) _kinds.Add(RecordKind.Alert);
+        if (config.Logs && await Context.CanAsync(DashboardPermission.ViewLogs)) _kinds.Add(RecordKind.Log);
+        if (config.Audit && await Context.CanAsync(DashboardPermission.ViewAudit)) _kinds.Add(RecordKind.Audit);
+        if (_kinds.Count > 0) await ChooseAsync(_kinds[0]);
+    }
+
+    private Task ChooseAsync(RecordKind kind) { _kind = kind; _search = ""; _take = 200; return ReloadAsync(); }
+    private Task MoreAsync() { _take = Math.Min(10000, 2 * _take); return ReloadAsync(); }
+    private async Task ReloadAsync()
+    {
+        var version = ++_version;
+        _rows = [];
+        if (!_kinds.Contains(_kind)) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var to = DateTimeOffset.UtcNow;
+            var from = _days == 0 ? to - Context.Archive.Retention : to.AddDays(-_days);
+            var results = await Queries.GetArchiveAsync(new(Context.SchedulerName, _kind, from, to, _take), _lifetime.Token);
+            if (version == _version) _rows = results;
+        }
+        catch (Exception) when (!_lifetime.IsCancellationRequested)
+        {
+            if (version == _version) _error = "Archive unavailable. Check your access and the configured store.";
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        finally { if (version == _version) _busy = false; }
+    }
+
+    public void Dispose() { ++_version; _lifetime.Cancel(); _lifetime.Dispose(); }
+}

@@ -1,5 +1,7 @@
 using Quartz;
 using QuartzSupervisor.Dashboard;
+using QuartzSupervisor.OpenTelemetry;
+using QuartzSupervisor.Sqlite;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddQuartz(q =>
@@ -10,11 +12,17 @@ builder.Services.AddQuartz(q =>
         .WithSimpleSchedule(TimeSpan.FromSeconds(15)));
 });
 builder.Services.AddQuartzHostedService();
+if (builder.Configuration["TestArchive"] is { Length: > 0 } file)
+{
+    builder.Services.AddQuartzSupervisorSqlite($"Data Source={file};Pooling=False");
+    builder.Services.AddQuartzSupervisorTelemetry();
+}
 builder.Services.AddQuartzSupervisor(o =>
 {
     o.Path = "/admin/schedules";
     o.RequireAuthentication = false;
     o.AllowOperations();
+    o.Management.Alerts.Interval = TimeSpan.FromSeconds(1);
 });
 
 var app = builder.Build();

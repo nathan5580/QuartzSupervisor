@@ -1,6 +1,6 @@
 # Host configuration
 
-[Quick start](../README.md) · [Security](../SECURITY.md) · [Runnable examples](../Samples/)
+[Quick start](../README.md) · [Alerts, storage and telemetry](monitoring.md) · [Security](../SECURITY.md) · [Runnable examples](../Samples/)
 
 ## Two lines for an authenticated host
 

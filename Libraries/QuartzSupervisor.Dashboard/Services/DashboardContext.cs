@@ -15,8 +15,9 @@ public sealed class DashboardContext
     private string schedulerName = "";
 
     public DashboardContext(NavigationManager navigation, IHttpContextAccessor http, QuartzSupervisorOptions options,
-        ISchedulerDashboardAccess access)
+        ISchedulerDashboardAccess access, Microsoft.Extensions.DependencyInjection.IServiceProviderIsService? services = null)
     {
+        ArchiveAvailable = services?.IsService(typeof(ISupervisorStore)) == true;
         _navigation = navigation;
         _options = options;
         _access = access;
@@ -39,6 +40,9 @@ public sealed class DashboardContext
 
     internal string SkipLink => new Uri(_navigation.Uri).PathAndQuery + "#main-content";
     public string RootPath => _applicationPath + _options.Path;
+    internal bool ArchiveAvailable { get; }
+    internal bool AlertsEnabled => _options.Management.Alerts.Enabled;
+    internal ArchiveOptions Archive => _options.Management.Archive;
     public string Title => _options.Title;
     public IReadOnlyList<SchedulerSummary> Schedulers { get; private set; } = [];
     public SchedulerSummary? Selected => Schedulers.FirstOrDefault(x => x.Name == SchedulerName && !x.IsEndpoint);

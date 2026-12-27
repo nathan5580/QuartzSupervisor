@@ -271,7 +271,7 @@ internal sealed class DashboardBackend(ISchedulerDashboardAccess access, IServic
     internal static bool Matches(string? filter, params string[] parts) => string.IsNullOrWhiteSpace(filter) || parts.Any(x => x.Contains(filter.Trim(), StringComparison.OrdinalIgnoreCase));
 }
 
-internal sealed class DashboardAudit(ILogger<DashboardAudit> logger, IOptions<SchedulerDashboardOptions> options, DashboardJournal journal)
+internal sealed class DashboardAudit(ILogger<DashboardAudit> logger, IOptions<SchedulerDashboardOptions> options, DashboardJournal journal, SupervisorRecorder recorder)
 {
     private readonly Queue<DashboardAuditEntry> _entries = new();
     // Serializes revision checks and writes made through this dashboard process; external Quartz writers are not transactional participants.
@@ -284,6 +284,9 @@ internal sealed class DashboardAudit(ILogger<DashboardAudit> logger, IOptions<Sc
         static string Bounded(string text) => new(text.Take(512).Where(c => !char.IsControl(c)).ToArray());
         var entry = new DashboardAuditEntry(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, Bounded(actor), Bounded(scheduler), action, Bounded(target), succeeded, error?.GetType().Name);
         lock (_entries) { _entries.Enqueue(entry); while (_entries.Count > options.Value.AuditCapacity) _entries.Dequeue(); }
+        recorder.Audit(entry);
+        if (options.Value.Telemetry) SupervisorTelemetry.Commands.Add(1, new KeyValuePair<string, object?>("action", action),
+            new KeyValuePair<string, object?>("outcome", succeeded ? "accepted" : "rejected"));
         if (error is not UnauthorizedAccessException)
             journal.Write(scheduler, DashboardLogCategory.Command, action + (succeeded ? " accepted" : " rejected"),
                 entry.Target, succeeded ? LogLevel.Information : LogLevel.Warning);

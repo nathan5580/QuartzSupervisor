@@ -62,6 +62,7 @@ else
             {
                 <p class="notice" role="status">@note</p>
             }
+            @if (Context.AlertsEnabled) { <IncidentList Sources="[Context.SchedulerName]" /> }
             <div class="overview-grid">
                 <section class="next-poster" aria-labelledby="next-heading">
                     <div class="poster-header">
@@ -113,6 +114,7 @@ else
                 <div class="section-title">
                     <h2 id="activity-heading">Activity</h2>
                     <div class="analysis-links">
+                        @if (Context.ArchiveAvailable) { <a class="text-action" href="@Context.Url("archive")">Archive</a> }
                         <a class="text-action" href="@Context.Url("insights")"><DashboardIcon Name="pulse" />Insights</a>
                         <a class="text-action" href="@Context.Url("timeline")"><DashboardIcon Name="timeline" />Open timeline <DashboardIcon Name="next" /></a>
                     </div>

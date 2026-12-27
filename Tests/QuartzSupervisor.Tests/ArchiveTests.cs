@@ -1,0 +1,166 @@
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Npgsql;
+using Quartz;
+using QuartzSupervisor.Dashboard;
+using QuartzSupervisor.Integration;
+using QuartzSupervisor.OpenTelemetry;
+using QuartzSupervisor.PostgreSql;
+using QuartzSupervisor.Sqlite;
+using QuartzSupervisor.SqlServer;
+using Xunit;
+
+namespace QuartzSupervisor.Tests;
+
+public sealed class ArchiveTests
+{
+    internal static string? TestDatabase(bool sqlServer)
+    {
+        var connection = Environment.GetEnvironmentVariable(sqlServer ? "QS_TEST_SQLSERVER" : "QS_TEST_POSTGRES");
+        if (string.IsNullOrWhiteSpace(connection)) return null;
+        if (sqlServer)
+        {
+            var settings = new SqlConnectionStringBuilder(connection);
+            Assert.Equal("quartz_supervisor_tests", settings.InitialCatalog);
+            Assert.True(settings.DataSource.StartsWith("127.0.0.1,", StringComparison.Ordinal) || settings.DataSource == @"(localdb)\QSTest");
+        }
+        else
+        {
+            var settings = new NpgsqlConnectionStringBuilder(connection);
+            Assert.Equal("quartz_supervisor_tests", settings.Database);
+            Assert.True(settings.Host is "127.0.0.1" || settings.Host!.StartsWith("/tmp/qs-pg.", StringComparison.Ordinal));
+        }
+        return connection;
+    }
+
+    [Fact]
+    public async Task Configured_databases_restart_deduplicate_filter_case_and_expire()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"qs-archive-{Guid.NewGuid():N}.sqlite");
+        try
+        {
+            await Exercise(s => s.AddQuartzSupervisorSqlite($"Data Source={file};Pooling=False"));
+            if (TestDatabase(false) is { } pg) await Exercise(s => s.AddQuartzSupervisorPostgreSql(pg));
+            if (TestDatabase(true) is { } sql) await Exercise(s => s.AddQuartzSupervisorSqlServer(sql));
+        }
+        finally { File.Delete(file); }
+    }
+
+    private static async Task Exercise(Action<IServiceCollection> add)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(35));
+        var ct = limit.Token;
+        var now = DateTimeOffset.UtcNow;
+        var scheduler = "orders/Düsseldorf-" + Guid.NewGuid().ToString("N");
+        var query = new ArchiveQuery(scheduler, RecordKind.Execution, now.AddDays(-10), now.AddMinutes(1));
+        var run = new DashboardExecution("a", scheduler, "rapport 'rouge' 🧭", "opérations", now.AddSeconds(-1), now, false)
+        { Log = "never-archive-private-body", ErrorMessage = "never-save-exceptions", ProgressMessage = "private" };
+        var settings = Options.Create(new SchedulerDashboardOptions());
+        var services = new ServiceCollection();
+        add(services);
+        await using (var first = services.BuildServiceProvider())
+        {
+            var store = first.GetRequiredService<ISupervisorStore>();
+            using var recorder = new SupervisorRecorder(settings, NullLogger<SupervisorRecorder>.Instance, store);
+            await recorder.StartAsync(ct);
+            recorder.Execution(run);
+            recorder.Execution(run);
+            recorder.Execution(run with { Id = "b", StartedUtc = now.AddDays(-5) });
+            recorder.Execution(run with { SchedulerName = scheduler.ToUpperInvariant() });
+            recorder.Audit(new("a", now, "identity", scheduler, "start", "a", true, null));
+            await recorder.StopAsync(ct);
+        }
+        var fresh = new ServiceCollection();
+        add(fresh);
+        await using var second = fresh.BuildServiceProvider();
+        var reader = second.GetRequiredService<ISupervisorStore>();
+        await reader.InitializeAsync(ct);
+        var entries = await reader.ReadAsync(query, ct);
+        Assert.Equal(["a", "b"], entries.Select(e => e.Id));
+        var stored = entries[0].Execution!;
+        Assert.Equal(run.JobName, stored.JobName);
+        Assert.Null(stored.Log);
+        Assert.Null(stored.ProgressMessage);
+        Assert.Null(stored.ErrorMessage);
+        Assert.Null(Assert.Single(await reader.ReadAsync(query with { Kind = RecordKind.Audit }, ct)).Actor);
+        Assert.Single(await reader.ReadAsync(query with { Take = 1 }, ct));
+        Assert.Single(await reader.ReadAsync(query with { Scheduler = scheduler.ToUpperInvariant() }, ct));
+        await reader.PruneAsync(now.AddDays(-1), ct);
+        Assert.Equal("a", Assert.Single(await reader.ReadAsync(query, ct)).Id);
+    }
+
+    [Fact]
+    public async Task Monitoring_records_real_completed_runs_and_host_activity_with_no_secrets_in_tags()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"qs-watch-{Guid.NewGuid():N}.sqlite");
+        var name = Guid.NewGuid().ToString("N");
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var ct = cts.Token;
+        using var spans = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == SupervisorTelemetry.Name,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            SampleUsingParentId = (ref ActivityCreationOptions<string> _) => ActivitySamplingResult.AllData
+        };
+        var received = new System.Collections.Concurrent.ConcurrentBag<Activity>();
+        spans.ActivityStopped = activity => received.Add(activity);
+        ActivitySource.AddActivityListener(spans);
+        using var meters = new MeterListener();
+        meters.InstrumentPublished = (instrument, listener) =>
+        {
+            if (instrument.Meter.Name == SupervisorTelemetry.Name) listener.EnableMeasurementEvents(instrument);
+        };
+        var count = 0;
+        meters.SetMeasurementEventCallback<long>((meter, value, tags, state) =>
+        {
+            if (meter.Name == "quartz.supervisor.executions") Interlocked.Increment(ref count);
+        });
+        meters.Start();
+        try
+        {
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.UseTestServer();
+            builder.Services.AddQuartz(q =>
+            {
+                q.ConfigureScheduler(s => s.InstanceName = name);
+                q.AddJob<SchedulerDashboardPersistenceTests.RecordedJob>(j => j.WithIdentity("private-job").StoreDurably());
+            });
+            builder.Services.AddQuartzHostedService();
+            builder.Services.AddQuartzSupervisorSqlite($"Data Source={path};Pooling=False");
+            builder.Services.AddQuartzSupervisorTelemetry();
+            builder.Services.AddQuartzSupervisor(o =>
+            {
+                o.RequireAuthentication = false;
+                o.AllowOperations();
+                o.Management.Alerts.Interval = TimeSpan.FromSeconds(1);
+            });
+            await using var app = builder.Build();
+            await app.StartAsync(ct);
+            var scheduler = await app.Services.GetRequiredService<ISchedulerFactory>().GetScheduler(ct);
+            while ((await scheduler.GetStatus(ct)).ToString() != "Running") await Task.Delay(50, ct);
+            await using var scope = app.Services.CreateAsyncScope();
+            var queries = scope.ServiceProvider.GetRequiredService<ISchedulerDashboardQueries>();
+            var commands = scope.ServiceProvider.GetRequiredService<ISchedulerDashboardCommands>();
+            await commands.TriggerJobAsync(name, "DEFAULT", "private-job", ct);
+            IReadOnlyList<SupervisorRecord> records;
+            do
+            {
+                await Task.Delay(100, ct);
+                records = await queries.GetArchiveAsync(new(name, RecordKind.Execution, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow), ct);
+            } while (records.Count == 0);
+            Assert.Equal("private-job", Assert.Single(records).Execution!.JobName);
+            Assert.True(count > 0);
+            Assert.Contains(received, a => a.OperationName == "quartz.command");
+            Assert.Contains(received, a => a.OperationName == "quartz.execution");
+            Assert.DoesNotContain(received.SelectMany(a => a.Tags), tag => tag.Value == "private-job");
+            await app.StopAsync(ct);
+        }
+        finally { File.Delete(path); }
+    }
+}

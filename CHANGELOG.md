@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 · incidents and storage
+
+- Monitor failures, slow or missing jobs, service health, local misfires and node capacity without keeping a browser open. Configure quiet hours, recovery and delivery to a webhook, Slack, Teams, Discord or SMTP.
+- Retain selected operational events using SQLite, PostgreSQL, SQL Server or an existing host store. Read them from **Archive** and include them in **Insights**.
+- Send low-cardinality metrics and traces to the host's OpenTelemetry pipeline. No destination is configured by default.
+- All monitoring extensions are opt-in. See the [operating guide](docs/monitoring.md) for visibility, retention and sampling limits.
+
 ## 0.4.0 · combined 0.3 and 0.4 candidate
 
 - Register an existing ASP.NET Core host with `AddQuartzSupervisor()` and `UseQuartzSupervisor()`. Previous names remain available.

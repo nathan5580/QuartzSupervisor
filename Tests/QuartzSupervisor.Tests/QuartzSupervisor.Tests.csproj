@@ -20,5 +20,9 @@
     <ProjectReference Include="../../Samples/Quartz3Api/Quartz3Api.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../Libraries/QuartzSupervisor.Dashboard/QuartzSupervisor.Dashboard.csproj" />
     <ProjectReference Include="../../Libraries/QuartzSupervisor.Integration/QuartzSupervisor.Integration.csproj" />
+    <ProjectReference Include="../../Libraries/QuartzSupervisor.Sqlite/QuartzSupervisor.Sqlite.csproj" />
+    <ProjectReference Include="../../Libraries/QuartzSupervisor.PostgreSql/QuartzSupervisor.PostgreSql.csproj" />
+    <ProjectReference Include="../../Libraries/QuartzSupervisor.SqlServer/QuartzSupervisor.SqlServer.csproj" />
+    <ProjectReference Include="../../Libraries/QuartzSupervisor.OpenTelemetry/QuartzSupervisor.OpenTelemetry.csproj" />
   </ItemGroup>
 </Project>

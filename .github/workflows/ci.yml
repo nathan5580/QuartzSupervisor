@@ -24,9 +24,11 @@ jobs:
       - run: dotnet format QuartzSupervisor.slnx --verify-no-changes --no-restore
       - run: dotnet build QuartzSupervisor.slnx --configuration Release --no-restore
       - run: dotnet test QuartzSupervisor.slnx --configuration Release --no-build
-      - run: dotnet pack Libraries/QuartzSupervisor.Integration/QuartzSupervisor.Integration.csproj --configuration Release --no-build --no-restore --output ./artifacts/packages
-      - run: dotnet pack Libraries/QuartzSupervisor.Dashboard/QuartzSupervisor.Dashboard.csproj --configuration Release --no-build --no-restore --output ./artifacts/packages
-      - run: dotnet pack Libraries/QuartzSupervisor.Quartz3/QuartzSupervisor.Quartz3.csproj --configuration Release --no-build --no-restore --output ./artifacts/packages
+      - name: Pack all shipping libraries
+        run: |
+          for project in Libraries/*/*.csproj; do
+            dotnet pack "$project" -c Release --no-build --no-restore --output ./artifacts/packages
+          done
       - name: Verify the release set, symbols, Source Link commit and package assets
         run: python3 scripts/verify-packages.py
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -34,7 +36,8 @@ jobs:
           node-version: 24
       - run: dotnet publish Tests/Browser/Consumer -c Release -f net11.0 -o artifacts/browser/net11.0
       - run: dotnet publish Tests/Browser/Consumer -c Release -f net10.0 -o artifacts/browser/net10.0
-      - run: npm ci && npx playwright install --with-deps chromium webkit
+      - run: npm ci --no-fund --no-audit && npx playwright install --with-deps chromium webkit
+        timeout-minutes: 8
         working-directory: Tests/Browser
       - run: npm test && BROWSER=webkit npm test
         working-directory: Tests/Browser
@@ -64,3 +67,54 @@ jobs:
           path: artifacts/QuartzSupervisor-Demo.zip
           archive: false
           if-no-files-found: error
+
+  databases:
+    name: Archive and cluster on ${{ matrix.database }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            database: PostgreSQL
+          - os: windows-2025
+            database: SQLServer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+          dotnet-version: 10.0.x
+      - name: Start an isolated PostgreSQL server
+        if: matrix.database == 'PostgreSQL'
+        run: |
+          docker run --rm -d --name qs-postgres -p 127.0.0.1:5432:5432 \
+            -e POSTGRES_PASSWORD=qs_ephemeral -e POSTGRES_DB=quartz_supervisor_tests postgres:17-alpine
+          for _ in {1..60}; do
+            if docker exec qs-postgres pg_isready -h 127.0.0.1 -U postgres -d quartz_supervisor_tests; then
+              echo 'QS_TEST_POSTGRES=Host=127.0.0.1;Database=quartz_supervisor_tests;Username=postgres;Password=qs_ephemeral;Pooling=false' >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+      - name: Create a dedicated SQL Server LocalDB instance
+        if: matrix.database == 'SQLServer'
+        shell: powershell
+        run: |
+          sqllocaldb create QSTest -s
+          if ($LASTEXITCODE -ne 0) { throw 'Could not create QSTest.' }
+          $address = 'Server=(localdb)\QSTest;Integrated Security=true;TrustServerCertificate=True;Pooling=False'
+          $connection = New-Object System.Data.SqlClient.SqlConnection("$address;Initial Catalog=master")
+          try {
+            $connection.Open()
+            $command = $connection.CreateCommand()
+            $command.CommandText = 'CREATE DATABASE quartz_supervisor_tests'
+            $command.ExecuteNonQuery()
+          } finally { $connection.Dispose() }
+          "QS_TEST_SQLSERVER=$address;Database=quartz_supervisor_tests" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify the archive and both cluster nodes
+        run: dotnet test Tests/QuartzSupervisor.Tests -c Release --filter "FullyQualifiedName~ClusterTests|FullyQualifiedName~Configured_databases"

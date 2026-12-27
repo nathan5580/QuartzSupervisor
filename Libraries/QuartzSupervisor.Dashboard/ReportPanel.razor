@@ -40,6 +40,7 @@
     {
         <p class="notice notice-error" role="status">Excluded from statistics · @string.Join(", ", missing.Select(r => r.Scheduler.Name.TrimEnd('/')))</p>
     }
+    @if (Context.AlertsEnabled) { <IncidentList Sources="@Data.Sources.Select(s => s.Scheduler.Name).ToArray()" /> }
     <section class="trend report-plot" aria-label="Execution trends">
         <div class="trend-heading">
             <div class="metrics" role="group" aria-label="Trend metric">
@@ -96,6 +97,14 @@
             }
         </div>
         <div class="trend-axis"><span>@When(Data.Start)</span><span>@When(Data.Start + (Data.End - Data.Start) / 2)</span><span>@When(Data.End) UTC</span></div>
+        @if (Data.HasArchive)
+        {
+            <p class="help-text">Includes retained runs from the archive. Duplicate execution IDs count once per scheduler.</p>
+        }
+        @if (Data.ArchiveUnavailable)
+        {
+            <p class="help-text" role="status">Archive unavailable for one or more services. Recent results are still shown.</p>
+        }
         @if (Data.Partial || Data.HistoryMissing)
         {
             <p class="help-text" role="status">@(Data.Partial ? "Sampled from the most recent runs within each scheduler’s limit. " : "")@(Data.HistoryMissing ? "Completion history is unavailable for one or more services." : "")</p>

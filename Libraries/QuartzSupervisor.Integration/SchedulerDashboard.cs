@@ -63,6 +63,10 @@ public interface ISchedulerDashboardQueries
     Task<IReadOnlyList<TriggerSummary>> PreviewCalendarAsync(string schedulerName, CalendarDefinition definition, CancellationToken ct);
     Task<IReadOnlyList<DashboardLogEntry>> GetLogsAsync(string schedulerName, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<DashboardLogEntry>>([]);
+    Task<IReadOnlyList<SupervisorAlert>> GetAlertsAsync(string schedulerName, CancellationToken ct)
+        => Task.FromResult<IReadOnlyList<SupervisorAlert>>([]);
+    Task<IReadOnlyList<SupervisorRecord>> GetArchiveAsync(ArchiveQuery query, CancellationToken ct)
+        => Task.FromResult<IReadOnlyList<SupervisorRecord>>([]);
     Task<IReadOnlyList<DashboardAuditEntry>> GetAuditAsync(string schedulerName, CancellationToken ct);
     Task<IReadOnlyList<DashboardJobType>> GetJobTypesAsync(string schedulerName, CancellationToken ct);
 }
@@ -95,12 +99,19 @@ public static class SchedulerDashboardServiceCollectionExtensions
                 && o.Logs.Retention > TimeSpan.Zero && Enum.IsDefined(o.Logs.MinimumLevel), "Invalid dashboard log configuration.")
             .Validate(o => o.Apis.Select(api => api.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == o.Apis.Count,
                 "Dashboard API names must be distinct.")
+            .Validate(o => o.Alerts.Valid(), "Check alert intervals, thresholds and quiet hours.")
+            .Validate(o => o.Archive.QueueCapacity is > 0 and <= 100000 && o.Archive.Retention >= TimeSpan.FromMinutes(1)
+                && o.Archive.Retention <= TimeSpan.FromDays(3650), "Check the archive capacity and retention period.")
             .ValidateOnStart();
         if (configure is not null) services.Configure(configure);
         services.TryAddSingleton(sp => sp.GetRequiredService<IOptions<SchedulerDashboardOptions>>().Value);
         services.AddLogging();
         services.AddHttpClient();
         services.AddQuartzExecutionHistory();
+        services.TryAddSingleton<SupervisorRecorder>();
+        services.AddHostedService(sp => sp.GetRequiredService<SupervisorRecorder>());
+        services.TryAddSingleton<AlertLedger>();
+        services.AddHostedService<AlertDelivery>();
         services.TryAddSingleton<RemoteDirectory>();
         services.TryAddSingleton<ISchedulerTargetPolicy>(sp => sp.GetRequiredService<RemoteDirectory>());
         services.TryAddScoped<RemoteConnections>();
@@ -108,6 +119,7 @@ public static class SchedulerDashboardServiceCollectionExtensions
         services.TryAddSingleton<ISchedulerDashboardUpdates>(sp => sp.GetRequiredService<SchedulerDashboardEvents>());
         services.TryAddSingleton<SchedulerDashboardListenerRegistration>();
         services.AddHostedService<SchedulerDashboardObserver>();
+        services.AddHostedService<SupervisorMonitor>();
         services.TryAddSingleton<DashboardJournal>();
         services.TryAddSingleton<DashboardAudit>();
         services.TryAddScoped<ISchedulerDashboardAccess, TrustedDashboardAccess>();

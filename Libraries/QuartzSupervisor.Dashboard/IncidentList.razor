@@ -1,0 +1,69 @@
+@implements IDisposable
+@inject ISchedulerDashboardQueries Queries
+
+@if (_incidents.Count > 0)
+{
+    var active = _incidents.Count(a => a.Active);
+    <details class="incident-list" data-open="@(active > 0 ? "true" : "false")">
+        <summary><DashboardIcon Name="pulse" /> @active active @(active == 1 ? "incident" : "incidents") · @(_incidents.Count - active) resolved</summary>
+        @foreach (var entry in _incidents.Take(_take))
+        {
+            <article @key="entry.Id">
+                <strong>@entry.Kind · @(entry.Active ? "Open" : "Resolved")</strong>
+                <span>@entry.Scheduler @entry.Target</span>
+                <span>@entry.Summary</span>
+                <time>@((entry.ResolvedUtc ?? entry.OpenedUtc).UtcDateTime.ToString("dd MMM HH:mm:ss")) UTC</time>
+            </article>
+        }
+        @if (_incidents.Count > _take) { <button class="button-quiet" @onclick="() => _take += 10">Show more</button> }
+    </details>
+}
+@code {
+    [Parameter, EditorRequired] public string[] Sources { get; set; } = [];
+    private readonly CancellationTokenSource _stop = new();
+    private IReadOnlyList<SupervisorAlert> _incidents = [];
+    private string[] _loaded = [];
+    private int _version, _take = 5;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded.SequenceEqual(Sources)) return;
+        _loaded = Sources;
+        _incidents = [];
+        await LoadAsync();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender) _ = PollAsync(_stop.Token);
+    }
+
+    private async Task PollAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                await LoadAsync();
+                if (!ct.IsCancellationRequested) StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+    }
+
+    private async Task LoadAsync()
+    {
+        var next = new List<SupervisorAlert>();
+        var version = ++_version;
+        var ct = _stop.Token;
+        foreach (var name in _loaded)
+        {
+            try { next.AddRange(await Queries.GetAlertsAsync(name, ct)); }
+            catch (Exception) when (!ct.IsCancellationRequested) { }
+            if (version != _version || ct.IsCancellationRequested) return;
+        }
+        _incidents = next.OrderByDescending(a => a.Active).ThenByDescending(a => a.ResolvedUtc ?? a.OpenedUtc).ToArray();
+    }
+    public void Dispose() { ++_version; _stop.Cancel(); _stop.Dispose(); }
+}

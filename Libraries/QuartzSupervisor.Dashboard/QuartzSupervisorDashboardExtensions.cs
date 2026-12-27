@@ -61,6 +61,9 @@ public static class QuartzSupervisorDashboardExtensions
 
         services.AddQuartzSupervisorIntegration(management =>
         {
+            management.Alerts = options.Management.Alerts;
+            management.Archive = options.Management.Archive;
+            management.Telemetry = options.Management.Telemetry;
             management.LiveUpdates = options.Management.LiveUpdates;
             management.PageSize = options.Management.PageSize;
             management.Logs = options.Management.Logs;

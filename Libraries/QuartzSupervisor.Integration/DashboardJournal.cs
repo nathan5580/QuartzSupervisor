@@ -23,7 +23,7 @@ public enum DashboardLogCategory { Execution, Command, Connection, Scheduler }
 public sealed record DashboardLogEntry(long Id, DateTimeOffset TimestampUtc, LogLevel Level, DashboardLogCategory Category,
     string EventName, string? Target);
 
-internal sealed class DashboardJournal(IOptions<SchedulerDashboardOptions> options, ILogger<DashboardJournal> logger)
+internal sealed class DashboardJournal(IOptions<SchedulerDashboardOptions> options, ILogger<DashboardJournal> logger, SupervisorRecorder recorder)
 {
     private readonly Queue<(string Scheduler, DashboardLogEntry Entry)> _entries = new();
     private readonly DashboardLogOptions _config = options.Value.Logs;
@@ -48,7 +48,9 @@ internal sealed class DashboardJournal(IOptions<SchedulerDashboardOptions> optio
         lock (_entries)
         {
             var now = DateTimeOffset.UtcNow;
-            _entries.Enqueue((scheduler, new(++_nextId, now, level, category, eventName, name)));
+            var entry = new DashboardLogEntry(++_nextId, now, level, category, eventName, name);
+            _entries.Enqueue((scheduler, entry));
+            recorder.Log(scheduler, entry);
             Trim(now);
         }
         if (_config.WriteToLogger)

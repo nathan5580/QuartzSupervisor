@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>QuartzSupervisor.PostgreSql</PackageId>
+    <Description>PostgreSQL archive for Quartz Supervisor. Share operational history across dashboard hosts.</Description>
+    <PackageTags>quartz;quartznet;dashboard;monitoring;postgresql</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../QuartzSupervisor.Persistence/QuartzSupervisor.Persistence.csproj" />
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+</Project>

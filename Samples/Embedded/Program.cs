@@ -78,6 +78,12 @@ builder.Services.AddQuartzSupervisorDashboard(builder.Configuration.GetSection("
     options.RequireAuthentication = builder.Configuration.GetValue("Dashboard:RequireAuthentication", !builder.Environment.IsDevelopment());
     options.ReadOnly = builder.Configuration.GetValue("Dashboard:ReadOnly", !builder.Environment.IsDevelopment());
     options.AdministrationEnabled = builder.Configuration.GetValue("Dashboard:AdministrationEnabled", builder.Environment.IsDevelopment());
+    if (builder.Environment.IsDevelopment() && builder.Configuration["Dashboard:Alerts:Enabled"] is null)
+        options.Alerts(alerts =>
+        {
+            alerts.OnConsecutiveFailures(1);
+            alerts.Interval = TimeSpan.FromSeconds(5);
+        });
     options.Management.RedactDiagnostic = text => text; // This sample emits only fixed, non-sensitive demonstration diagnostics.
     if (options.RequireAuthentication)
     {

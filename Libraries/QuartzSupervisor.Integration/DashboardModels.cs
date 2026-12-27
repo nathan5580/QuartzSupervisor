@@ -14,6 +14,9 @@ public interface ISchedulerDashboardAccess
 public sealed class SchedulerDashboardOptions
 {
     public DashboardLogOptions Logs { get; set; } = new();
+    public AlertOptions Alerts { get; set; } = new();
+    public ArchiveOptions Archive { get; set; } = new();
+    public bool Telemetry { get; set; }
     public bool LiveUpdates { get; set; } = true;
     public int AuditCapacity { get; set; } = 500;
     public int PageSize { get; set; } = 50;

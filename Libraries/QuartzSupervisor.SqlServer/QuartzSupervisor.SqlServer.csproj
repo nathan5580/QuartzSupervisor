@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>QuartzSupervisor.SqlServer</PackageId>
+    <Description>SQL Server archive for Quartz Supervisor. Retain execution summaries, incidents and audit entries.</Description>
+    <PackageTags>quartz;quartznet;dashboard;monitoring;sqlserver</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../QuartzSupervisor.Persistence/QuartzSupervisor.Persistence.csproj" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
+  </ItemGroup>
+</Project>

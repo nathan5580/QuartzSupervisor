@@ -8,13 +8,16 @@ internal sealed record SourceRow(SchedulerSummary Scheduler, DashboardOverview? 
     internal string Status => Scheduler.Status == "Empty" ? "Empty" : Error is not null ? "Unavailable" : Overview?.Scheduler.Status ?? Scheduler.Status;
     internal DashboardExecution[] Runs { get; init; } = [];
     internal bool Partial { get; init; }
+    internal DashboardExecution[] Archived { get; init; } = [];
+    internal bool ArchiveTruncated { get; init; }
+    internal bool ArchiveUnavailable { get; init; }
     internal bool HistoryAvailable { get; init; }
     internal int? Capacity { get; init; }
     internal DateTimeOffset Captured { get; init; }
     internal int Late => Status == "Running" ? Overview?.LateTriggers ?? 0 : 0;
 
     internal static async Task<SourceRow> LoadAsync(ISchedulerDashboardQueries queries, SchedulerSummary scheduler,
-        DateTimeOffset start, DateTimeOffset end, int limit, bool details, CancellationToken token)
+        DateTimeOffset start, DateTimeOffset end, int limit, bool details, CancellationToken token, int archiveLimit = 0, SourceRow? previous = null)
     {
         if (scheduler.Issue is not null || scheduler.IsEndpoint) return new(scheduler, null, 0, scheduler.Issue);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -35,7 +38,28 @@ internal sealed record SourceRow(SchedulerSummary Scheduler, DashboardOverview? 
                 if (details) capacity = (await queries.GetSchedulerDetailsAsync(name, ct)).MaxConcurrency;
             }
             catch (Exception ex) when (ex is not UnauthorizedAccessException && !token.IsCancellationRequested) { }
-            var completed = history?.Page.Items ?? [];
+            if (archiveLimit > 0)
+            {
+                if (previous is { ArchiveUnavailable: false })
+                    row = row with { Archived = previous.Archived, ArchiveTruncated = previous.ArchiveTruncated };
+                else
+                {
+                    try
+                    {
+                        var records = await queries.GetArchiveAsync(new(name, RecordKind.Execution, start, end, archiveLimit), ct);
+                        row = row with
+                        {
+                            Archived = records.Select(r => r.Execution).OfType<DashboardExecution>().ToArray(),
+                            ArchiveTruncated = records.Count >= archiveLimit
+                        };
+                    }
+                    catch (Exception ex) when (ex is not UnauthorizedAccessException && !token.IsCancellationRequested)
+                    {
+                        row = row with { ArchiveUnavailable = true };
+                    }
+                }
+            }
+            var completed = (history?.Page.Items ?? []).Concat(row.Archived).DistinctBy(r => r.Id).ToArray();
             var finished = completed.Where(r => !string.IsNullOrEmpty(r.FireInstanceId)).Select(r => (r.InstanceId, r.FireInstanceId)).ToHashSet();
             var runs = completed.Concat(active.Where(r => !finished.Contains((r.InstanceId, r.FireInstanceId))))
                 .Where(r => r.StartedUtc >= start && r.StartedUtc <= end).DistinctBy(r => r.Id)
@@ -43,7 +67,7 @@ internal sealed record SourceRow(SchedulerSummary Scheduler, DashboardOverview? 
             return row with
             {
                 Runs = runs,
-                Partial = history?.Page.HasMore is true,
+                Partial = history?.Page.HasMore is true || row.ArchiveTruncated,
                 HistoryAvailable = history?.Available is true,
                 Capacity = capacity is > 0 ? capacity : null
             };
@@ -105,6 +129,8 @@ internal sealed class InsightData
     internal SourceRow[] Sources { get; }
     internal DashboardExecution[] Runs { get; }
     internal RunMetrics Metrics { get; }
+    internal bool HasArchive => Sources.Any(r => r.Archived.Length != 0);
+    internal bool ArchiveUnavailable => Sources.Any(r => r.ArchiveUnavailable);
     internal bool Partial => Sources.Any(r => r.Partial);
     internal bool HistoryMissing => Sources.Any(r => r.Overview is not null && !r.HistoryAvailable);
 

@@ -62,7 +62,7 @@ internal sealed class SchedulerDashboardEvents(ILogger<SchedulerDashboardEvents>
     }
     public void Dispose() => drain?.Dispose();
 }
-internal sealed class SchedulerDashboardListenerRegistration(SchedulerDashboardEvents events, DashboardJournal journal, IOptions<SchedulerDashboardOptions> options)
+internal sealed class SchedulerDashboardListenerRegistration(SchedulerDashboardEvents events, DashboardJournal journal, IOptions<SchedulerDashboardOptions> options, AlertLedger alerts)
 {
     private readonly HashSet<IScheduler> _attached = [];
     public void EnsureAttached(IScheduler scheduler)
@@ -74,7 +74,7 @@ internal sealed class SchedulerDashboardListenerRegistration(SchedulerDashboardE
             IListenerManager manager;
             try { manager = scheduler.ListenerManager; }
             catch (NotSupportedException) { return; }
-            var listener = new SchedulerDashboardChangeListener(events, journal);
+            var listener = new SchedulerDashboardChangeListener(events, journal, alerts);
             try
             {
                 manager.AddSchedulerListener(listener);
@@ -175,7 +175,7 @@ internal sealed class SchedulerDashboardObserver(RemoteDirectory directory, Sche
         }
     }
 }
-internal sealed class SchedulerDashboardChangeListener(SchedulerDashboardEvents events, DashboardJournal journal) : ISchedulerListener, IJobListener, ITriggerListener
+internal sealed class SchedulerDashboardChangeListener(SchedulerDashboardEvents events, DashboardJournal journal, AlertLedger alerts) : ISchedulerListener, IJobListener, ITriggerListener
 {
     public string Name => nameof(SchedulerDashboardChangeListener);
     public ValueTask JobScheduled(IScheduler scheduler, ITrigger trigger, CancellationToken ct) => Notify(scheduler);
@@ -213,7 +213,11 @@ internal sealed class SchedulerDashboardChangeListener(SchedulerDashboardEvents 
             _ => Job(context, "Job completed")
         };
     public ValueTask JobExecutionVetoed(IJobExecutionContext context, CancellationToken ct) => Job(context, "Job vetoed", LogLevel.Warning);
-    public ValueTask TriggerMisfired(ITrigger trigger, IScheduler scheduler, CancellationToken ct) => Notify(scheduler);
+    public ValueTask TriggerMisfired(ITrigger trigger, IScheduler scheduler, CancellationToken ct)
+    {
+        alerts.Misfire(scheduler.SchedulerName, trigger.Key.Group, trigger.Key.Name, DateTimeOffset.UtcNow);
+        return Notify(scheduler);
+    }
     public ValueTask TriggerSkipped(ITrigger trigger, IScheduler scheduler, CancellationToken ct) => Notify(scheduler);
     public ValueTask TriggerRetriesExhausted(ITrigger trigger, IJobExecutionContext context, JobExecutionException jobException, CancellationToken ct) => Notify(context.Scheduler);
     public ValueTask TriggerFired(ITrigger trigger, IJobExecutionContext context, CancellationToken ct) => Notify(context.Scheduler);

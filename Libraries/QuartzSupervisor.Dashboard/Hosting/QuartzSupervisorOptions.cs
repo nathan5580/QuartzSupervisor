@@ -66,6 +66,14 @@ public sealed class QuartzSupervisorOptions
     /// <summary>Optional ASP.NET Core policy on every page and the SignalR circuit.</summary>
     public string? AccessPolicy { get; set; }
     public string? LogsPolicy { get; set; }
+    public QuartzSupervisorOptions Alerts(Action<AlertOptions> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        Management.Alerts.Enabled = true;
+        configure(Management.Alerts);
+        return this;
+    }
+
     public DashboardLogOptions Logs => Management.Logs;
     public string? ViewPolicy { get; set; }
     public string? OperatePolicy { get; set; }
@@ -115,6 +123,9 @@ public sealed class QuartzSupervisorOptions
         Management.PageSize = section.GetValue(nameof(Management.PageSize), Management.PageSize);
         Management.MaxTimelineItems = section.GetValue(nameof(Management.MaxTimelineItems), Management.MaxTimelineItems);
         Management.AuditCapacity = section.GetValue(nameof(Management.AuditCapacity), Management.AuditCapacity);
+        section.GetSection("Alerts").Bind(Management.Alerts, options => options.ErrorOnUnknownConfiguration = true);
+        section.GetSection("Archive").Bind(Management.Archive, options => options.ErrorOnUnknownConfiguration = true);
+        Management.Telemetry = section.GetValue(nameof(Management.Telemetry), Management.Telemetry);
         section.GetSection(nameof(Logs)).Bind(Logs, options => options.ErrorOnUnknownConfiguration = true);
         AddApis(section.GetSection("Apis"));
     }

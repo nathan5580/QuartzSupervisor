@@ -7,6 +7,8 @@ internal sealed class SchedulerDashboardCommands(DashboardBackend backend, ISche
     internal const string ManualRunTriggerGroup = "QuartzSupervisor.ManualRuns";
     private async Task<bool> Execute(string schedulerName, DashboardPermission permission, string action, string target, CancellationToken ct, Func<IScheduler, Task<bool>> operation, DashboardKey? key = null, bool hasParameters = false)
     {
+        using var operationTrace = backend.Options.Telemetry ? SupervisorTelemetry.Source.StartActivity("quartz.command") : null;
+        operationTrace?.SetTag("action", action);
         string actor = "unauthorized";
         var gate = audit.MutationGate(schedulerName);
         bool entered = false;
@@ -29,12 +31,14 @@ internal sealed class SchedulerDashboardCommands(DashboardBackend backend, ISche
                 result = await bridge.SendAsync(new(action, key?.Group, name), ct).ConfigureAwait(false);
             }
             else result = await operation(destination.Native).ConfigureAwait(false);
+            operationTrace?.SetStatus(result ? System.Diagnostics.ActivityStatusCode.Ok : System.Diagnostics.ActivityStatusCode.Error);
             await audit.Record(actor, schedulerName, action, target, result, null).ConfigureAwait(false);
             events.Notify(schedulerName);
             return result;
         }
         catch (Exception ex)
         {
+            operationTrace?.SetStatus(System.Diagnostics.ActivityStatusCode.Error);
             await audit.Record(actor, schedulerName, action, target, false, ex).ConfigureAwait(false);
             throw;
         }

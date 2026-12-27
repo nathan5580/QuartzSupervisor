@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Using Include="System.Net.Http.Json" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <InternalsVisibleTo Include="QuartzSupervisor.Tests" />
     <Compile Include="../QuartzSupervisor.Quartz3/BridgeContract.cs" Link="BridgeContract.cs" />
     <PackageReference Include="Quartz" />
     <PackageReference Include="Quartz.HttpClient" />

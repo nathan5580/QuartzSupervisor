@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>QuartzSupervisor.Persistence</PackageId>
+    <Description>Provider-independent, bounded SQL archive for Quartz Supervisor. Store execution summaries, audit entries, incidents and service availability.</Description>
+    <PackageTags>quartz;quartznet;dashboard;monitoring;persistence</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../QuartzSupervisor.Integration/QuartzSupervisor.Integration.csproj" />
+  </ItemGroup>
+</Project>
