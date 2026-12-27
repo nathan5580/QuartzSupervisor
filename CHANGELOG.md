@@ -3,6 +3,7 @@
 ## 1.0.0-rc.1 · release candidate
 
 - Protect operations with the administration policy when it is the only configured write policy. A separate operator policy or role preset still grants narrower access.
+- Share archive initialization across concurrent readers and the background writer. An early request can safely open a new store before the first event arrives.
 - Keep consecutive confirmation dialogs independent even when an operator reopens a prompt immediately after cancelling it.
 - Keep the next job, chart and recent runs together on tablets and short phones. Give selection controls consistent touch targets in WebKit.
 - Keep schedule settings, next runs and real execution history together. Job and trigger details share a responsive layout.

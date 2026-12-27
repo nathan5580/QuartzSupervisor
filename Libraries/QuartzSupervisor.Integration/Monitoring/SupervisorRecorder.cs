@@ -42,6 +42,8 @@ internal sealed class SupervisorRecorder(IOptions<SchedulerDashboardOptions> opt
     private readonly ArchiveOptions _config = options.Value.Archive;
     private readonly Channel<SupervisorRecord>? _pending = store is null ? null :
         Channel.CreateBounded<SupervisorRecord>(new BoundedChannelOptions(options.Value.Archive.QueueCapacity) { SingleReader = true });
+    private readonly SemaphoreSlim _setupGate = new(1, 1);
+    private volatile bool _initialized;
     private long _lost;
     internal bool Enabled => store is not null;
     internal bool CaptureRuns => Enabled && _config.Executions;
@@ -88,6 +90,21 @@ internal sealed class SupervisorRecorder(IOptions<SchedulerDashboardOptions> opt
             safe.Kind + (safe.Active ? " opened" : " resolved"), safe.Target, Alert: safe));
     }
 
+    // A request can reach the archive before BackgroundService has started.
+    // Only successful setup is shared. A cancelled or failed attempt remains retryable.
+    private async Task EnsureInitializedAsync(CancellationToken ct)
+    {
+        if (_initialized || store is null) return;
+        await _setupGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_initialized) return;
+            await store.InitializeAsync(ct).ConfigureAwait(false);
+            _initialized = true;
+        }
+        finally { _setupGate.Release(); }
+    }
+
     internal async Task<IReadOnlyList<SupervisorRecord>> ReadAsync(ArchiveQuery query, CancellationToken ct)
     {
         if (store is null) return [];
@@ -106,6 +123,7 @@ internal sealed class SupervisorRecorder(IOptions<SchedulerDashboardOptions> opt
         var minimum = DateTimeOffset.UtcNow - _config.Retention;
         if (minimum > query.ToUtc) return [];
         if (query.FromUtc < minimum) query = query with { FromUtc = minimum };
+        await EnsureInitializedAsync(ct).ConfigureAwait(false);
         var entries = await store.ReadAsync(query, ct).ConfigureAwait(false);
         return entries.Where(e => e.Scheduler == query.Scheduler && e.Kind == query.Kind && e.TimestampUtc >= query.FromUtc
                 && e.TimestampUtc <= query.ToUtc && (e.Execution is null || e.Execution.SchedulerName == query.Scheduler)
@@ -123,17 +141,12 @@ internal sealed class SupervisorRecorder(IOptions<SchedulerDashboardOptions> opt
     {
         if (store is null || _pending is null) return;
         var batch = new List<SupervisorRecord>(100);
-        var initialized = false;
         var nextPrune = DateTimeOffset.MinValue;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                if (!initialized)
-                {
-                    await store.InitializeAsync(stoppingToken).ConfigureAwait(false);
-                    initialized = true;
-                }
+                await EnsureInitializedAsync(stoppingToken).ConfigureAwait(false);
                 if (DateTimeOffset.UtcNow >= nextPrune)
                 {
                     await store.PruneAsync(DateTimeOffset.UtcNow - _config.Retention, stoppingToken).ConfigureAwait(false);

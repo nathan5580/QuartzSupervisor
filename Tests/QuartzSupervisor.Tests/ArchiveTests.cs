@@ -40,6 +40,74 @@ public sealed class ArchiveTests
     }
 
     [Fact]
+    public async Task Early_archive_readers_wait_for_one_initialization_and_can_cancel_independently()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var ct = limit.Token;
+        var store = new StartingStore();
+        using var recorder = new SupervisorRecorder(Options.Create(new SchedulerDashboardOptions()), NullLogger<SupervisorRecorder>.Instance, store);
+        await recorder.StartAsync(ct);
+        await store.Started.Task.WaitAsync(ct);
+        var now = DateTimeOffset.UtcNow;
+        var query = new ArchiveQuery("orders", RecordKind.Execution, now.AddMinutes(-1), now);
+        var reads = Enumerable.Range(0, 20).Select(_ => recorder.ReadAsync(query, ct)).ToArray();
+        try
+        {
+            Assert.All(reads, read => Assert.False(read.IsCompleted));
+            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var impatient = recorder.ReadAsync(query, cancel.Token);
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => impatient);
+            Assert.Equal(0, store.Reads);
+        }
+        finally { store.Ready.TrySetResult(); }
+        await Task.WhenAll(reads).WaitAsync(ct);
+        await recorder.StopAsync(ct);
+        Assert.Equal(1, store.Attempts);
+        Assert.Equal(20, store.Reads);
+    }
+
+    [Fact]
+    public async Task A_failed_archive_initialization_can_be_retried()
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var store = new StartingStore { FailFirst = true };
+        store.Ready.SetResult();
+        using var recorder = new SupervisorRecorder(Options.Create(new SchedulerDashboardOptions()), NullLogger<SupervisorRecorder>.Instance, store);
+        var now = DateTimeOffset.UtcNow;
+        var query = new ArchiveQuery("orders", RecordKind.Execution, now.AddMinutes(-1), now);
+        await Assert.ThrowsAsync<IOException>(() => recorder.ReadAsync(query, limit.Token));
+        Assert.Empty(await recorder.ReadAsync(query, limit.Token));
+        Assert.Equal(2, store.Attempts);
+        Assert.Equal(1, store.Reads);
+    }
+
+    private sealed class StartingStore : ISupervisorStore
+    {
+        internal readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource Ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal bool FailFirst { get; init; }
+        internal int Attempts, Reads;
+
+        public async Task InitializeAsync(CancellationToken ct)
+        {
+            var attempt = Interlocked.Increment(ref Attempts);
+            Started.TrySetResult();
+            if (FailFirst && attempt == 1) throw new IOException("Storage unavailable");
+            await Ready.Task.WaitAsync(ct);
+        }
+
+        public Task<IReadOnlyList<SupervisorRecord>> ReadAsync(ArchiveQuery query, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Reads);
+            return Task.FromResult<IReadOnlyList<SupervisorRecord>>([]);
+        }
+
+        public Task AppendAsync(IReadOnlyList<SupervisorRecord> records, CancellationToken ct) => Task.CompletedTask;
+        public Task PruneAsync(DateTimeOffset olderThanUtc, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    [Fact]
     public async Task Configured_databases_restart_deduplicate_filter_case_and_expire()
     {
         var file = Path.Combine(Path.GetTempPath(), $"qs-archive-{Guid.NewGuid():N}.sqlite");
