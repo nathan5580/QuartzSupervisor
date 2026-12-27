@@ -1,7 +1,7 @@
 @page "/jobs"
 <PageTitle>@L["Jobs"] · @Context.Title</PageTitle>
 <LiveRefresh Scheduler="@Context.SchedulerName" Refresh="LoadAsync" Enabled="@(!_acting)" />
-<main class="page records" id="main-content" tabindex="-1">
+<main class="page records jobs-page" id="main-content" tabindex="-1">
     <header class="page-heading"><div><h1>@L["Jobs"]</h1><p class="page-description">@Context.SchedulerName</p></div>
         @if (_admin) { <a class="button-primary" href="@Context.Url("job", query: new Dictionary<string, string?> { ["create"] = "true" })"><DashboardIcon Name="plus" />@L["Create job"]</a> }
     </header>
@@ -12,7 +12,7 @@
     @if (_selected.Count > 0)
     {
         var selectedRows = _page.Items.Where(x => _selected.Contains(new(x.Group, x.Name))).ToArray();
-        <section class="selection-bar" aria-label="@L["Selected jobs"]"><strong>@_selected.Count selected (up to 100)</strong>
+        <section class="selection-bar" aria-label="@L["Selected jobs"]"><strong>@L.Format("{0} selected (up to 100)", _selected.Count)</strong>
             @if (_operate && selectedRows.Any(x => x.TriggerCount > 0 && !x.SchedulesPaused)) { <button class="button-secondary" disabled="@_acting" @onclick='() => BulkAsync("pause")'>@L["Pause selected"]</button> }
             @if (_operate && selectedRows.Any(x => x.SchedulesPaused)) { <button class="button-secondary" disabled="@_acting" @onclick='() => BulkAsync("resume")'>@L["Resume selected"]</button> }
             @if (selectedRows.Any(x => x.SchedulesPaused) && selectedRows.Any(x => x.TriggerCount > 0 && !x.SchedulesPaused)) { <span class="help-text">@L["Mixed states: each action applies to the full selection."]</span> }
@@ -33,7 +33,7 @@
                 <tr @key="(job.Group, job.Name)">
                     @if (_operate || _admin) { <td class="record-select"><label class="checkbox-target"><input type="checkbox" aria-label="@L.Format("Select {0} / {1}", job.Group, job.Name)" checked="@_selected.Contains(new(job.Group, job.Name))" disabled="@(_selected.Count >= 100 && !_selected.Contains(new(job.Group, job.Name)))" @onchange="e => Select(job, e)" /></label></td> }
                     <th scope="row"><a class="entity-link" title="@job.Description" href="@JobUrl(job)">@job.Name</a><span class="sub-cell">@job.Group · @job.TriggerCount @L[job.TriggerCount == 1 ? "schedule" : "schedules"]</span></th>
-                    <td data-label="@L["State"]"><span><span class="status-badge" data-state="@job.State">@L[job.State]</span>@if (job.RunningCount > 0) { <span class="sub-cell">@job.RunningCount @L["running"]@(job.SchedulesPaused ? " · " + L["Paused schedules"] : "")</span> }</span></td>
+                    <td class="record-state" data-label="@L["State"]"><span><span class="status-badge" data-state="@job.State">@L[job.State]</span>@if (job.RunningCount > 0) { <span class="sub-cell">@job.RunningCount @L["running"]@(job.SchedulesPaused ? " · " + L["Paused schedules"] : "")</span> }</span></td>
                     <td class="time-cell" data-label="@L["Next run"]">@Time(job.NextFireTimeUtc)</td>
                     <td data-label="@L["Last result"]">@if (job.LastCompletedUtc is null) { <span class="text-muted">@L["No result yet"]</span> }
                         else { <span class="record-result" data-error="@(job.LastRunFailed == true ? "true" : "false")">@L[job.LastResult ?? (job.LastRunFailed == true ? "Failed" : "Completed")]<span class="sub-cell">@Time(job.LastCompletedUtc)</span></span> }</td>
@@ -52,7 +52,7 @@
         @if (!_loading && _page.Items.Count == 0) { <div class="empty-state"><h2>@L["No jobs found"]</h2><p>@L["Adjust the filters, select a scheduler, or create a host-approved job."]</p></div> }
         @if (_page.Skip > 0 || _page.HasMore)
         {
-            <nav class="pager" aria-label="@L["Job pages"]"><span>Page @(_page.Skip / Math.Max(1, _page.PageSize) + 1)</span><div class="pager-actions">@if (_page.Skip > 0) { <a class="button-secondary" href="@PageUrl(Math.Max(0, _page.Skip - _page.PageSize))">@L["Previous"]</a> }@if (_page.HasMore) { <a class="button-secondary" href="@PageUrl(_page.Skip + _page.PageSize)">@L["Next"]</a> }</div></nav>
+            <nav class="pager" aria-label="@L["Job pages"]"><span>@L.Format("Page {0}", _page.Skip / Math.Max(1, _page.PageSize) + 1)</span><div class="pager-actions">@if (_page.Skip > 0) { <a class="button-secondary" href="@PageUrl(Math.Max(0, _page.Skip - _page.PageSize))">@L["Previous"]</a> }@if (_page.HasMore) { <a class="button-secondary" href="@PageUrl(_page.Skip + _page.PageSize)">@L["Next"]</a> }</div></nav>
         }
     </section>
 </main>

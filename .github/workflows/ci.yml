@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           global-json-file: global.json
@@ -31,6 +32,8 @@ jobs:
           done
       - name: Verify the release set, symbols, Source Link commit and package assets
         run: python3 scripts/verify-packages.py
+      - name: Check public APIs against the 0.2 and 0.8 baselines
+        run: bash scripts/check-api.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
@@ -41,6 +44,11 @@ jobs:
         working-directory: Tests/Browser
       - run: npm test && BROWSER=webkit npm test
         working-directory: Tests/Browser
+      - name: Check large inventories and concurrent SignalR updates
+        timeout-minutes: 5
+        run: |
+          dotnet Tests/Performance/bin/Release/net11.0/Performance.dll --jobs 10000 --triggers 5 --iterations 5
+          node Tests/Browser/load.mjs 12 1000
       - name: Install the tested CLI from the isolated release feed
         run: |
           version=$(dotnet msbuild Libraries/QuartzSupervisor.Tool -nologo -getProperty:PackageVersion)

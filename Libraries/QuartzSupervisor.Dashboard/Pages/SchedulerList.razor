@@ -3,15 +3,22 @@
 @inject ISchedulerDashboardQueries Queries
 @inject ISchedulerDashboardUpdates Updates
 
-<main class="page directory" id="main-content" tabindex="-1">
+<main class="page directory @(Analyze ? "analysis" : "fleet")" data-filters="@(_showFilters ? "true" : "false")" id="main-content" tabindex="-1">
     <header class="page-heading">
         <div>
             <h1>@(Analyze ? L["Insights"] : L["Schedulers"])</h1>
             <p class="page-description">@(Context.ShowDirectory ? Summary : Context.SchedulerName) · @_end.UtcDateTime.ToString("HH:mm:ss") UTC</p>
         </div>
-        <button class="button-secondary" disabled="@_busy" @onclick="() => LoadAsync(true)"><DashboardIcon Name="refresh" />@L["Refresh"]</button>
+        <div class="directory-actions">
+            @if (!Analyze)
+            {
+                <button class="button-secondary filter-toggle" aria-expanded="@(_showFilters ? "true" : "false")" aria-controls="report-filters directory-tools"
+                        @onclick="() => _showFilters = !_showFilters"><DashboardIcon Name="sliders" />@L["Filters"]</button>
+            }
+            <button class="button-secondary refresh-directory" disabled="@_busy" title="@L["Refresh"]" @onclick="() => LoadAsync(true)"><DashboardIcon Name="refresh" /><span>@L["Refresh"]</span></button>
+        </div>
     </header>
-    <div class="report-filters">
+    <div class="report-filters" id="report-filters">
         @if (Context.ShowDirectory)
         {
             @if (Environments.Count() > 1)
@@ -57,6 +64,13 @@
             </details>
         }
     </div>
+    @if (Filtered)
+    {
+        <div class="filter-summary">
+            <span>@L.Format("{0} of {1} shown", Visible.Count(), _rows.Length)</span>
+            <button class="button-quiet" @onclick="ResetFilters">@L["Reset filters"] <DashboardIcon Name="close" /></button>
+        </div>
+    }
     @if (_notice is not null) { <p class="notice notice-error" role="alert">@_notice</p> }
     @if (!_busy || _rows.Any(r => r.Overview is not null))
     {
@@ -67,13 +81,13 @@
     }
     @if (!Analyze)
     {
-    <div class="directory-tools">
+    <div class="directory-tools" id="directory-tools">
         <div class="search-pill">
             <DashboardIcon Name="search" />
             <input aria-label="@L["Filter schedulers"]" placeholder="@L["Search API or scheduler"]" type="search" @bind="_search" @bind:event="oninput" />
         </div>
         <div class="filters" role="group" aria-label="@L["Scheduler status"]">
-            @foreach (var value in new[] { "All", "Running", "Standby", "Unavailable" })
+            @foreach (var value in new[] { "All", "Running", "Standby", "Unavailable", "Needs attention" })
             {
                 <button aria-pressed="@(_status == value ? "true" : "false")" @onclick="() => _status = value">@L[value]</button>
             }
@@ -84,6 +98,7 @@
         {
             var next = row.Overview?.UpcomingTriggers.FirstOrDefault();
             var scheduler = row.Scheduler;
+            var failures = Failures(row);
             <article class="source-row" @key="scheduler.Name">
                 <div class="source-count" data-state="@row.Status">
                     @if (row.Overview is not null)
@@ -95,19 +110,27 @@
                 <div class="row-title">
                     @if (!scheduler.IsEndpoint && row.Error is null)
                     {
-                        <a class="source-link" href="@Context.Url("", scheduler.Name)">@scheduler.NativeName</a>
+                        <a class="source-link" title="@scheduler.Name" href="@Context.Url("", scheduler.Name)">@if (scheduler.Api is not null) { <span>@scheduler.Api</span><span class="source-separator"> / </span> }@scheduler.NativeName</a>
                     }
                     else { <strong>@(scheduler.IsEndpoint ? scheduler.Api : scheduler.NativeName)</strong> }
-                    <small>@(scheduler.Api ?? L["Local"])@(scheduler.Api is not null && Context.EnvironmentOf(scheduler) != "Remote" ? " · " + Context.EnvironmentOf(scheduler) : "")@(scheduler.GatewayTarget is { } gateway ? " / " + gateway : "")@(scheduler.IsBridge ? " · Quartz 3" : "")@(scheduler.ReadOnly ? " · Read-only" : "")</small>
+                    <small>@(scheduler.Api is null ? L["Local"] : Context.EnvironmentOf(scheduler) is "Remote" ? L["Remote"] : Context.EnvironmentOf(scheduler))@(scheduler.GatewayTarget is { } gateway ? " / " + gateway : "") · Quartz @(scheduler.IsBridge ? "3" : "4")@(scheduler.ReadOnly ? " · " + L["Read-only"] : "")</small>
                 </div>
                 <span class="status-badge" data-state="@row.Status"><span class="health-dot"></span>@L[row.Status]</span>
                 @if (row.Error is not null)
                 {
-                    <span class="source-error">@row.Error</span>
+                    <span class="source-error">@L[row.Error]</span>
                 }
                 else if (row.Overview is not null)
                 {
-                    <div class="source-running"><strong>@row.Running</strong> @L["running"]</div>
+                    <div class="source-running">
+                        <span><strong>@row.Running</strong> @L["running"]</span>
+                        @if (row.Late > 0) { <span class="source-warning">@row.Late @L["late triggers"]</span> }
+                        @if (row.HistoryAvailable || failures > 0)
+                        {
+                            <span class="@(failures > 0 ? "source-warning" : null)">@failures@(row.Partial ? "+" : "") @L.Amount("failed", failures)</span>
+                        }
+                        else { <span>@L["No history"]</span> }
+                    </div>
                     <div class="row-time">
                         <strong>@(row.Status == "Running" && next is not null ? next.NextFireTimeUtc?.UtcDateTime.ToString("HH:mm:ss 'UTC'") : "—")</strong>
                         <small>@(row.Status == "Running" ? next?.JobName ?? L["No next run"] : L["Scheduling paused"])</small>
@@ -153,7 +176,7 @@
         if (!_startDate.HasValue || !_endDate.HasValue || _endDate < _startDate || _endDate.Value.DayNumber - _startDate.Value.DayNumber >= 92 ||
             _endDate > DateOnly.FromDateTime(DateTime.UtcNow))
         {
-            _notice = "Choose one to 92 calendar days ending no later than today.";
+            _notice = L["Choose one to 92 calendar days ending no later than today."];
             return;
         }
         _fromDate = new DateTimeOffset(_startDate.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
@@ -168,6 +191,21 @@
     private bool _busy = true, _reading, _reload;
     private string _search = "", _status = "All";
     private string? _notice;
+    private bool _showFilters;
+    private bool Filtered => _status != "All" || _environment.Length > 0 || !string.IsNullOrWhiteSpace(_search) || _hidden.Count > 0;
+    private void ResetFilters()
+    {
+        _status = "All";
+        _search = _environment = "";
+        _hidden.Clear();
+    }
+    private int Failures(SourceRow row) => row.Runs.Count(r => r.IsError && r.StartedUtc >= Start && r.StartedUtc <= _end);
+    private bool MatchesStatus(SourceRow row) => _status switch
+    {
+        "All" => true,
+        "Needs attention" => row.Status == "Unavailable" || row.Late > 0 || Failures(row) > 0,
+        _ => row.Status == _status
+    };
     private string Summary
     {
         get
@@ -178,7 +216,7 @@
             return L.Format("{0} of {1} running", active, count) + (unavailable > 0 ? L.Format(" · {0} unavailable", unavailable) : "");
         }
     }
-    private IEnumerable<SourceRow> Visible => _rows.Where(r => (_status == "All" || r.Status == _status)
+    private IEnumerable<SourceRow> Visible => _rows.Where(r => MatchesStatus(r)
         && r.Scheduler.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase)
         && (_environment.Length == 0 || Context.EnvironmentOf(r.Scheduler) == _environment) && !_hidden.Contains(r.Scheduler.Name));
 
@@ -245,7 +283,7 @@
             _notice = null;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-        catch (Exception) { _rows = []; _notice = "Could not refresh the scheduler list."; }
+        catch (Exception) { _rows = []; _notice = L["Could not refresh the scheduler list."]; }
         finally { _busy = _reading = false; }
         if (_reload && !ct.IsCancellationRequested)
         {

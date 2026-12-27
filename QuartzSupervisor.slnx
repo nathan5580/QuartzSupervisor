@@ -17,6 +17,7 @@
     <Project Path="Samples/Standalone/Standalone.csproj" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="Tests/Performance/Performance.csproj" />
     <Project Path="Tests/QuartzSupervisor.Tests/QuartzSupervisor.Tests.csproj" />
   </Folder>
 </Solution>

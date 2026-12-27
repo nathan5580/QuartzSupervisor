@@ -57,7 +57,7 @@
     --radius: 22px;
     --button: var(--ink);
     --button-text: #fff;
-    --page-width: 1160px;
+    --page-width: 1264px;
     --dot: #18324018;
 }
 :root[data-theme="dark"] {
@@ -102,7 +102,7 @@ input, select, textarea { accent-color: var(--accent); }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 h1, h2, h3, h4, p { margin-top: 0; }
 h1, h2, h3 { font-family: var(--display); color: inherit; }
-h1 { margin: 0; font-size: clamp(29px, 3vw, 38px); font-weight: 950; letter-spacing: -.044em; line-height: 1.14; }
+h1 { margin: 0; font-size: clamp(27px, 2.6vw, 34px); font-weight: 950; letter-spacing: -.044em; line-height: 1.14; }
 h2 { margin: 0; font-size: 22px; font-weight: 880; letter-spacing: -.035em; line-height: 1.25; }
 h3 { margin-bottom: 8px; font-size: 17px; font-weight: 820; letter-spacing: -.02em; }
 h4 { font-size: 14px; }
@@ -117,7 +117,7 @@ hr { margin: 24px 0; border: 0; border-top: 1px solid var(--border); }
 .app-shell { min-height: 100vh; background-image: radial-gradient(circle, var(--dot) .85px, transparent 1.15px); background-size: 19px 19px; background-position: center 3px; }
 .app-header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(20px); }
 .header-inner, .content { width: min(var(--page-width), calc(100% - 72px)); margin-inline: auto; }
-.header-inner { min-height: 86px; display: flex; align-items: center; gap: clamp(24px, 4vw, 64px); }
+.header-inner { min-height: 68px; display: flex; align-items: center; gap: clamp(24px, 4vw, 64px); }
 .brand { display: inline-flex; align-items: center; gap: 11px; min-width: 0; min-height: 44px; color: var(--text); text-decoration: none; }
 .brand-symbol { display: block; width: 40px; height: 40px; }
 .brand-name { font: 960 21px/1.1 var(--display); letter-spacing: -.045em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -137,9 +137,9 @@ hr { margin: 24px 0; border: 0; border-top: 1px solid var(--border); }
 .header-tools .find-action { background: #81cfff; }
 .header-tools .theme-toggle { background: #ffae79; }
 .header-tools .scheduler-settings { background: #54ebb6; }
-.content { padding: 25px 0 60px; }
+.content { padding: 16px 0 32px; }
 .page { min-width: 0; }
-.page-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin: 0 0 24px; }
+.page-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin: 0 0 16px; }
 .page-description { max-width: 72ch; margin: 6px 0 0; color: var(--muted); font-size: 14px; }
 .page-heading > div:first-child { min-width: 0; }
 .page-heading h1 { overflow-wrap: anywhere; }
@@ -412,7 +412,7 @@ ul.detail-list li + li, ol.detail-list li + li { margin-top: 8px; }
 /* Consistent list controls and compact inspector panels */
 .records .page-heading { flex-direction: row; align-items: center; }
 .page-description { overflow-wrap: anywhere; }
-.record-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px; }
+.record-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 13px; }
 .record-filters .search-pill { max-width: 480px; }
 .record-filters > input, .record-filters > select { width: auto; max-width: 190px; min-width: 150px; border: 0; border-radius: 999px; }
 .record-filters .button-quiet svg { width: 16px; }
@@ -453,8 +453,7 @@ details.panel-content[open] { padding-bottom: 22px; }
     .records .record-table td.record-actions { padding: 8px 0 0; }
     .records .record-table tr + tr { border-top-width: 6px; border-color: var(--bg); }
     .records .record-table .record-actions .row-actions { justify-content: space-between; }
-    .records .record-table tr:has(.row-toggle:only-child) { position: relative; }
-    .records .record-table tr:has(.row-toggle:only-child) .record-actions { position: absolute; top: 8px; right: 10px; }
+
     .panel.panel-content { padding: 16px; }
     .panel.panel-content > h2 { margin: 0 0 10px; }
     .panel.panel-content > p { margin: 10px 0; }
@@ -480,3 +479,29 @@ details.panel-content[open] { padding-bottom: 22px; }
 .preview-list li { list-style: none; display: grid; align-content: start; gap: 5px; background: var(--surface-subtle); border-radius: 12px; padding: 13px; white-space: normal; overflow-wrap: anywhere; }
 .preview-list strong { font-size: 13px; }
 .preview-list span { font-size: 12px; }
+
+/* Pair the two timestamps and keep the state beside the record name. */
+@media (min-width: 641px) {
+    .records .record-table :is(td, th) { padding-block: 8px; }
+    .records .record-table th:has(.checkbox-target) { padding-block: 2px; }
+    .records .record-table .checkbox-target { height: 38px; }
+    .records .record-table .sub-cell { margin-top: 1px; }
+}
+@media (max-width: 640px) {
+    .records .record-table tr { grid-template-columns: repeat(12, minmax(0, 1fr)); padding: 10px 12px; align-items: center; }
+    .records .record-table td.record-select { grid-column: 1 / 3; }
+    .records .record-table th[scope="row"] { grid-column: 3 / 9; padding: 0; }
+    .records .record-table th[scope="row"]:first-child { grid-column: 1 / 9; }
+    .records .record-table td.record-state { grid-column: 9 / -1; grid-row: 1; justify-self: end; text-align: right; }
+    .records .record-table td.record-state::before { display: none; }
+    .records .record-table .status-badge { white-space: normal; text-align: center; }
+    .records .record-table td.time-cell, .jobs-page .record-table td.time-cell + td { grid-column: 1 / 7; display: block; padding-block: 5px; align-self: start; }
+    .records .record-table td.time-cell + td:not(.record-actions) { grid-column: 7 / -1; }
+    .records .record-table td.time-cell::before, .jobs-page .record-table td.time-cell + td::before { display: block; margin-bottom: 2px; }
+    .records .record-table td.record-actions { padding-top: 3px; }
+    .records .record-table .sub-cell { margin-top: 0; }
+    .triggers-page .record-table td:has(.entity-link) { padding-block: 2px; gap: 4px; }
+    .triggers-page .record-table td:has(.entity-link)::before { flex-basis: 21%; }
+    .triggers-page .record-table td .sub-cell { display: inline; margin-left: 6px; }
+    .records .record-table .record-actions .row-actions:has(.row-toggle:only-child) { justify-content: flex-end; }
+}

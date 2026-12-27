@@ -13,7 +13,7 @@ public interface ISchedulerDashboardUpdates
     event Action<string>? Changed;
     DashboardFreshness GetFreshness(string schedulerName);
 }
-internal sealed class SchedulerDashboardEvents(ILogger<SchedulerDashboardEvents> logger, DashboardJournal journal) : ISchedulerDashboardUpdates, IDisposable
+internal sealed class SchedulerDashboardEvents(ILogger<SchedulerDashboardEvents> logger, DashboardJournal journal, TriggerInventoryCache inventory) : ISchedulerDashboardUpdates, IDisposable
 {
     private readonly ConcurrentDictionary<string, byte> _pending = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DashboardFreshness> _freshness = new(StringComparer.Ordinal);
@@ -35,6 +35,7 @@ internal sealed class SchedulerDashboardEvents(ILogger<SchedulerDashboardEvents>
     }
     internal void Notify(string name)
     {
+        inventory.Invalidate(name);
         _pending[name] = 0;
         if (Interlocked.Exchange(ref started, 1) == 0)
         {

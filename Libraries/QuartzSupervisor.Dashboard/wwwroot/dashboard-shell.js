@@ -85,8 +85,8 @@
       receivedAt = performance.now();
     }
     const seconds = Math.ceil((Number(countdown.dataset.nextFire) - capture - performance.now() + receivedAt) / 1000);
-    const prefix = countdown.dataset.in + " ";
-    const text = seconds <= 0 ? countdown.dataset.due : seconds < 60 ? prefix + seconds + "s" :
+    const prefix = (countdown.dataset.in || "In") + " ";
+    const text = seconds <= 0 ? (countdown.dataset.due || "Due") : seconds < 60 ? prefix + seconds + "s" :
       seconds < 3600 ? prefix + Math.floor(seconds / 60) + "m " + seconds % 60 + "s" :
       seconds < 86400 ? prefix + Math.floor(seconds / 3600) + "h " + Math.floor(seconds % 3600 / 60) + "m" :
       prefix + Math.floor(seconds / 86400) + "d";

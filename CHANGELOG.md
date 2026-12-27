@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 · visibility and scale
+
+- Place the next run, trend, active jobs and recent failures in the first viewport on common laptops. Expand the schedule on phones and filter the directory by **Needs attention**.
+- Show API aliases in service links and distinguish missing history from zero observed failures.
+- Share large local trigger inventories across authorized readers for up to one second with event invalidation. The [performance guide](docs/performance.md) covers opt-out, measured costs and reproducible load checks.
+- Test the public library surfaces against 0.2 and 0.8. Exercise real SignalR circuits, commands, disconnection and disposal in CI.
+
 ## 0.8.0 · local tool and Docker
 
 - Install `QuartzSupervisor.Tool` to run `quartz-supervisor --demo` or connect one or more APIs from the shell.

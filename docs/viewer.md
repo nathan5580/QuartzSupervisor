@@ -7,7 +7,7 @@ Choose the standalone tool for a local operator or a private Docker test. Both u
 Install from the extracted **QuartzSupervisor-NuGet** artifact with the .NET 11 SDK. Use the directory containing the packages as the source. Pick the version printed on the package filenames.
 
 ```sh
-dotnet tool install --global QuartzSupervisor.Tool --source ./QuartzSupervisor-NuGet --version 0.8.0
+dotnet tool install --global QuartzSupervisor.Tool --source ./QuartzSupervisor-NuGet --version 0.9.0
 quartz-supervisor --demo
 ```
 

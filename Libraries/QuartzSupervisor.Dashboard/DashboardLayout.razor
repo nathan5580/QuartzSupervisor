@@ -20,8 +20,12 @@
                     {
                         if (page == "schedulers" && Context.Schedulers.Count <= 1 || page == "logs" && _logsFor != Context.SchedulerName) continue;
                         var active = Context.ActiveSection == page;
+                        var icon = page switch { "timeline" => "timeline", "insights" => "pulse", "logs" => "list", _ => null };
                         <a href="@Context.Url(page, page == "schedulers" ? "" : null)" class="@(active ? "active" : null)"
-                           aria-current="@(active ? "page" : null)">@L[label]</a>
+                           aria-current="@(active ? "page" : null)" title="@L[label]" data-section="@(page)">
+                            @if (icon is not null) { <DashboardIcon Name="@icon" /> }
+                            <span>@L[label]</span>
+                        </a>
                     }
                 }
                 @if (Context.ShowDirectory)
@@ -92,7 +96,7 @@
 
 @code {
     private static readonly (string Page, string Label)[] _sections =
-        [("schedulers", "Schedulers"), ("", "Overview"), ("jobs", "Jobs"), ("triggers", "Triggers"), ("timeline", "Timeline"), ("logs", "Logs")];
+        [("schedulers", "Schedulers"), ("", "Overview"), ("jobs", "Jobs"), ("triggers", "Triggers"), ("timeline", "Timeline"), ("insights", "Insights"), ("logs", "Logs")];
     private readonly CancellationTokenSource _lifetime = new();
     private string? _error, _logsFor, _checkedScheduler;
     private bool _ready;

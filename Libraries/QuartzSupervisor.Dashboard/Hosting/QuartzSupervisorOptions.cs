@@ -120,6 +120,7 @@ public sealed class QuartzSupervisorOptions
         ReadOnly = section.GetValue(nameof(ReadOnly), ReadOnly);
         AdministrationEnabled = section.GetValue(nameof(AdministrationEnabled), AdministrationEnabled);
         AuditPolicy = section[nameof(AuditPolicy)];
+        Management.InventoryCacheDuration = section.GetValue(nameof(Management.InventoryCacheDuration), Management.InventoryCacheDuration);
         Management.LiveUpdates = section.GetValue(nameof(Management.LiveUpdates), Management.LiveUpdates);
         if (section.GetSection(nameof(Roles)) is { } roles && roles.Exists())
             UseRoles(roles["Viewer"] ?? "viewer", roles["Operator"] ?? "operator",

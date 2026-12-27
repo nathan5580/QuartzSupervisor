@@ -18,6 +18,8 @@ public sealed class SchedulerDashboardOptions
     public ArchiveOptions Archive { get; set; } = new();
     public bool Telemetry { get; set; }
     public bool LiveUpdates { get; set; } = true;
+    /// <summary>Coalescing window for large local trigger inventories. Zero disables reuse.</summary>
+    public TimeSpan InventoryCacheDuration { get; set; } = TimeSpan.FromSeconds(1);
     public int AuditCapacity { get; set; } = 500;
     public int PageSize { get; set; } = 50;
     public int MaxTimelineItems { get; set; } = 1000;

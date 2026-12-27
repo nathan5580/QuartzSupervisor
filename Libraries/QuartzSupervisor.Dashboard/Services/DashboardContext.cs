@@ -15,7 +15,11 @@ public sealed class DashboardContext
     private string schedulerName = "";
 
     public DashboardContext(NavigationManager navigation, IHttpContextAccessor http, QuartzSupervisorOptions options,
-        ISchedulerDashboardAccess access, Microsoft.Extensions.DependencyInjection.IServiceProviderIsService? services = null)
+        ISchedulerDashboardAccess access) : this(navigation, http, options, access, null) { }
+
+    [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
+    public DashboardContext(NavigationManager navigation, IHttpContextAccessor http, QuartzSupervisorOptions options,
+        ISchedulerDashboardAccess access, Microsoft.Extensions.DependencyInjection.IServiceProviderIsService? services)
     {
         ArchiveAvailable = services?.IsService(typeof(ISupervisorStore)) == true;
         _navigation = navigation;

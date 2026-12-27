@@ -1,7 +1,7 @@
 @page "/triggers"
 <PageTitle>@L["Triggers"] · @Context.Title</PageTitle>
 <LiveRefresh Scheduler="@Context.SchedulerName" Refresh="LoadAsync" Enabled="@(!_acting)" />
-<main class="page records" id="main-content" tabindex="-1">
+<main class="page records triggers-page" id="main-content" tabindex="-1">
     <header class="page-heading"><div><h1>@L["Triggers"]</h1><p class="page-description">@Context.SchedulerName</p></div>
         @if (_admin) { <a class="button-primary" href="@Context.Url("trigger", query: new Dictionary<string, string?> { ["create"] = "true" })"><DashboardIcon Name="plus" />@L["Create trigger"]</a> }
     </header>
@@ -12,7 +12,7 @@
     @if (_selected.Count > 0)
     {
         var selectedRows = _page.Items.Where(x => _selected.Contains(new(x.Group, x.Name))).ToArray();
-        <section class="selection-bar" aria-label="@L["Selected triggers"]"><strong>@_selected.Count selected (up to 100)</strong>
+        <section class="selection-bar" aria-label="@L["Selected triggers"]"><strong>@L.Format("{0} selected (up to 100)", _selected.Count)</strong>
             @if (_operate && selectedRows.Any(x => x.State != "Paused")) { <button class="button-secondary" disabled="@_acting" @onclick='() => BulkAsync("pause")'>@L["Pause selected"]</button> }
             @if (_operate && selectedRows.Any(x => x.State == "Paused")) { <button class="button-secondary" disabled="@_acting" @onclick='() => BulkAsync("resume")'>@L["Resume selected"]</button> }
             @if (selectedRows.Any(x => x.State == "Paused") && selectedRows.Any(x => x.State != "Paused")) { <span class="help-text">@L["Mixed states: each action applies to the full selection."]</span> }
@@ -31,7 +31,7 @@
                     @if (_operate || _admin) { <td class="record-select">@if (!trigger.IsManualRun) { <label class="checkbox-target"><input type="checkbox" aria-label="@L.Format("Select {0} / {1}", trigger.Group, trigger.Name)" checked="@_selected.Contains(new(trigger.Group, trigger.Name))" disabled="@(_selected.Count >= 100 && !_selected.Contains(new(trigger.Group, trigger.Name)))" @onchange="e => Select(trigger, e)" /></label> }</td> }
                     <th scope="row"><a class="entity-link" href="@EntityUrl("trigger", trigger.Group, trigger.Name)">@(trigger.IsManualRun ? L["Manual run"] : trigger.Name)</a><span class="sub-cell">@trigger.Group</span></th>
                     <td data-label="@L["Job"]"><span><a class="entity-link" href="@EntityUrl("job", trigger.JobGroup, trigger.JobName)">@trigger.JobName</a><span class="sub-cell">@trigger.JobGroup</span></span></td>
-                    <td data-label="@L["State"]"><span class="status-badge" data-state="@trigger.State">@L[trigger.State]</span></td>
+                    <td class="record-state" data-label="@L["State"]"><span class="status-badge" data-state="@trigger.State">@L[trigger.State]</span></td>
                     <td class="time-cell" data-label="@L["Next fire"]">@Time(trigger.NextFireTimeUtc)</td><td class="time-cell" data-label="@L["Previous fire"]">@Time(trigger.PreviousFireTimeUtc)</td>
                     <td class="record-actions"><div class="row-actions">
                         @if (trigger.IsManualRun) { <span class="text-muted">@L["Temporary one-shot"]</span> }
@@ -47,7 +47,7 @@
         @if (!_loading && _page.Items.Count == 0) { <div class="empty-state"><h2>@L["No triggers found"]</h2><p>@L["Adjust the filters, select a scheduler, or add a schedule to a job."]</p></div> }
         @if (_page.Skip > 0 || _page.HasMore)
         {
-            <nav class="pager" aria-label="@L["Trigger pages"]"><span>Page @(_page.Skip / Math.Max(1, _page.PageSize) + 1)</span><div class="pager-actions">@if (_page.Skip > 0) { <a class="button-secondary" href="@PageUrl(Math.Max(0, _page.Skip - _page.PageSize))">@L["Previous"]</a> }@if (_page.HasMore) { <a class="button-secondary" href="@PageUrl(_page.Skip + _page.PageSize)">@L["Next"]</a> }</div></nav>
+            <nav class="pager" aria-label="@L["Trigger pages"]"><span>@L.Format("Page {0}", _page.Skip / Math.Max(1, _page.PageSize) + 1)</span><div class="pager-actions">@if (_page.Skip > 0) { <a class="button-secondary" href="@PageUrl(Math.Max(0, _page.Skip - _page.PageSize))">@L["Previous"]</a> }@if (_page.HasMore) { <a class="button-secondary" href="@PageUrl(_page.Skip + _page.PageSize)">@L["Next"]</a> }</div></nav>
         }
     </section>
 </main>

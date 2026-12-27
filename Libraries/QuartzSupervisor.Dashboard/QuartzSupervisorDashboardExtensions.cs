@@ -65,6 +65,7 @@ public static class QuartzSupervisorDashboardExtensions
             management.Archive = options.Management.Archive;
             management.Telemetry = options.Management.Telemetry;
             management.LiveUpdates = options.Management.LiveUpdates;
+            management.InventoryCacheDuration = options.Management.InventoryCacheDuration;
             management.PageSize = options.Management.PageSize;
             management.Logs = options.Management.Logs;
             management.AuditCapacity = options.Management.AuditCapacity;

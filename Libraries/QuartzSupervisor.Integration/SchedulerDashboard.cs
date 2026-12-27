@@ -101,6 +101,7 @@ public static class SchedulerDashboardServiceCollectionExtensions
                 && o.Logs.Retention > TimeSpan.Zero && Enum.IsDefined(o.Logs.MinimumLevel), "Invalid dashboard log configuration.")
             .Validate(o => o.Apis.Select(api => api.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == o.Apis.Count,
                 "Dashboard API names must be distinct.")
+            .Validate(o => o.InventoryCacheDuration >= TimeSpan.Zero && o.InventoryCacheDuration <= TimeSpan.FromSeconds(10), "Inventory cache duration must be between zero and ten seconds.")
             .Validate(o => o.Alerts.Valid(), "Check alert intervals, thresholds and quiet hours.")
             .Validate(o => o.Archive.QueueCapacity is > 0 and <= 100000 && o.Archive.Retention >= TimeSpan.FromMinutes(1)
                 && o.Archive.Retention <= TimeSpan.FromDays(3650), "Check the archive capacity and retention period.")
@@ -117,6 +118,7 @@ public static class SchedulerDashboardServiceCollectionExtensions
         services.TryAddSingleton<RemoteDirectory>();
         services.TryAddSingleton<ISchedulerTargetPolicy>(sp => sp.GetRequiredService<RemoteDirectory>());
         services.TryAddScoped<RemoteConnections>();
+        services.TryAddSingleton<TriggerInventoryCache>();
         services.TryAddSingleton<SchedulerDashboardEvents>();
         services.TryAddSingleton<ISchedulerDashboardUpdates>(sp => sp.GetRequiredService<SchedulerDashboardEvents>());
         services.TryAddSingleton<SchedulerDashboardListenerRegistration>();

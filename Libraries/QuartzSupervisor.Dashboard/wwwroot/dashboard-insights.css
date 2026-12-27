@@ -2,7 +2,7 @@
 .analysis-links, .report-filters, .report-filters summary, .health-strip span, .forecast > div,
 .report-history .section-title, .report-capacity { display: flex; align-items: center; }
 .analysis-links { gap: 20px; }
-.report-filters { gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+.report-filters { gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .report-filters details { position: relative; }
 .report-filters summary, .report-filters select, .report-filters .filters {
     cursor: pointer; min-height: 41px; border: 0; background: var(--surface);
@@ -20,13 +20,13 @@
 .choose-sources input { flex-shrink: 0; }
 .report-filters .filters { padding: 4px; margin-left: auto; gap: 0; }
 .report-filters .filters button { min-height: 34px; padding: 6px 14px; font-size: 13px; }
-.report { margin-bottom: 24px; }
+.report { margin-bottom: 14px; }
 .health-strip { display: grid; grid-template-columns: 1.1fr repeat(3, 1fr); gap: 12px; }
-.health-strip > div { gap: 9px; display: grid; align-content: space-between; min-width: 0; padding: 21px 23px; border-radius: var(--radius); background: var(--surface); }
+.health-strip > div { gap: 4px; display: grid; align-content: space-between; min-width: 0; padding: 14px 18px; border-radius: var(--radius); background: var(--surface); }
 .health-strip .health-primary { background: linear-gradient(128deg, #90f3c6, #7cdafa 94%); color: var(--ink); }
 .health-strip span { gap: 8px; font-size: 13px; font-weight: 640; }
 .health-strip svg { width: 17px; height: 17px; }
-.health-strip strong { font: 960 clamp(28px, 3.1vw, 42px)/1.1 var(--display); letter-spacing: -.05em; }
+.health-strip strong { font: 960 clamp(26px, 2.65vw, 36px)/1.1 var(--display); letter-spacing: -.05em; }
 .health-strip small { font-size: 12px; color: var(--muted); font-weight: 500; }
 .health-primary small { color: inherit; }
 .health-strip em { font: 600 13px/1.35 Geist, sans-serif; letter-spacing: -.01em; }
@@ -37,10 +37,10 @@
 .report .metrics { flex-wrap: wrap; }
 .report .metric-readout { font: 880 22px/1.2 var(--display); color: var(--accent); }
 .report .quiet-empty { margin: 0; padding: 22px; color: var(--muted); }
-.report > :is(.report-compare, .report-history, .analysis-grid, .activity-map, .forecast) { margin-top: 30px; }
+.report > :is(.report-compare, .report-history, .analysis-grid, .activity-map, .forecast) { margin-top: 20px; }
 .report h2 { font-size: 23px; }
 .report-runs, .ranking, .activity-map .map-scroll { margin: 12px 0; background: var(--surface); border-radius: var(--radius); overflow: hidden; }
-.report-run, .ranking a { display: grid; align-items: center; gap: 20px; color: inherit; text-decoration: none; padding: 14px 20px; font-size: 13px; }
+.report-run, .ranking a { display: grid; align-items: center; gap: 20px; color: inherit; text-decoration: none; padding: 10px 18px; font-size: 13px; }
 .report-run { grid-template-columns: minmax(0, 1fr) 100px 100px 165px 16px; }
 .report-run + .report-run, .ranking a + a { border-top: 1px solid var(--border); }
 .report-run:hover, .ranking a:hover { background: var(--surface-subtle); }
@@ -96,7 +96,7 @@
     .analysis-links { gap: 12px; }
     .analysis-links .text-action { font-size: 12px; }
     .report-filters .filters button { padding-inline: 10px; }
-    .health-strip > div { padding: 15px; gap: 6px; border-radius: 18px; }
+    .health-strip > div { padding: 10px 12px; gap: 3px; border-radius: 16px; }
     .health-strip small { font-size: 11px; }
     .health-strip span, .health-strip em { font-size: 12px; }
     .report-run, .report-run.compare { padding: 14px; gap: 8px; }
@@ -118,8 +118,8 @@
 }
 .bookmark[aria-pressed=true] svg, .pinned-job svg { fill: #ffce58; stroke: #8c5c00; }
 :root[data-theme=dark] .bookmark[aria-pressed=true] svg, :root[data-theme=dark] .pinned-job svg { stroke: #ffce58; }
-.incident-list { margin: 14px 0 20px; border-radius: 18px; padding: 10px 18px; background: var(--surface); }
-.incident-list summary { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-weight: 630; cursor: pointer; color: var(--accent); }
+.incident-list { margin: 10px 0; border-radius: 16px; padding: 0 14px; background: var(--surface); }
+.incident-list summary { min-height: 42px; display: flex; align-items: center; gap: 8px; padding: 5px 0; font-weight: 630; cursor: pointer; color: var(--accent); }
 .incident-list summary::after { content: "+"; margin-left: auto; font-size: 19px; line-height: 1; }
 .incident-list[open] summary::after { content: "−"; }
 .incident-list[data-open=true] summary { color: var(--danger); }
@@ -129,4 +129,62 @@
 .archive .filters, .analysis-links { flex-wrap: wrap; }
 @media (max-width: 760px) {
     .archive-row, .incident-list article { grid-template-columns: 1fr; gap: 6px; }
+}
+.overview-grid .incident-list { margin: 0; }
+.overview-grid .incident-list article { grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; }
+.overview-grid .incident-list article > span { grid-column: 1 / -1; }
+.overview-grid .incident-list time { grid-column: 2; grid-row: 1; }
+@media (max-width: 420px) {
+    .overview-grid .incident-list article { display: flex; flex-direction: column; align-items: flex-start; }
+}
+
+/* Supervision keeps service names and health in the same viewport. */
+.directory-actions, .filter-summary { display: flex; align-items: center; gap: 8px; }
+.directory-actions .filter-toggle { display: none; }
+.filter-summary { margin-block: -6px 6px; color: var(--muted); font-size: 13px; flex-wrap: wrap; }
+.filter-summary .button-quiet { min-height: 34px; padding: 5px 8px; }
+.filter-summary svg { width: 15px; }
+.source-running { display: flex; gap: 1px 14px; align-items: baseline; flex-wrap: wrap; }
+.source-running .source-warning { color: var(--danger); font-weight: 630; }
+@media (min-width: 961px) {
+    .directory .report { display: grid; grid-template-columns: minmax(0, .73fr) minmax(0, 1fr); gap: 0 16px; }
+    .directory .report > * { grid-column: 1 / -1; min-width: 0; }
+    .directory .report > .health-strip { grid-column: 1; grid-row: 1; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .directory .report > .trend { grid-column: 2; grid-row: 1; margin-block: 0; display: flex; flex-direction: column; }
+    .directory .report .trend-plot { flex: 1; min-height: 68px; }
+    .directory .report .trend-slot { padding-inline: 3px; }
+    .directory .health-strip > div { gap: 3px; padding: 12px 16px; }
+    .directory .health-strip strong { font-size: 30px; }
+    .directory .source-row { grid-template-columns: 50px minmax(0, 1.15fr) minmax(110px, .42fr) minmax(150px, .72fr) minmax(150px, .64fr) 16px; }
+    .directory .directory-tools .filters { gap: 4px; }
+    .directory .directory-tools .filters button { padding-inline: clamp(10px, 1vw, 15px); }
+}
+@media (max-width: 745px) {
+    .fleet .directory-actions .filter-toggle { display: inline-flex; }
+    .fleet[data-filters=false] :is(.directory-tools,.report-filters > select,.choose-sources) { display: none; }
+    .fleet .directory-actions { flex: none; gap: 6px; }
+    .fleet .directory-actions button { min-height: 38px; padding: 8px 11px; }
+    .fleet .report-filters { margin-bottom: 8px; }
+    .fleet .report-filters .filters { padding: 2px; }
+    .fleet .report-filters .filters button { min-height: 32px; }
+    .fleet .refresh-directory span { position: absolute; clip-path: inset(50%); overflow: hidden; width: 1px; height: 1px; }
+    .fleet .source-row { padding: 9px 11px; row-gap: 4px; }
+    .fleet .source-count { width: 45px; height: 45px; }
+    .fleet .source-row .row-title { gap: 2px; }
+    .fleet .source-row .row-title small { white-space: normal; line-height: 1.3; overflow-wrap: anywhere; }
+    .fleet .source-running { font-size: 12px; column-gap: 8px; }
+    .fleet .source-running strong { font-size: 13px; }
+    .fleet .source-row .source-link { line-height: 1.3; font-size: 14px; }
+    .fleet .source-row .source-error { grid-column: 2 / -1; grid-row: 2; overflow-wrap: anywhere; }
+    .fleet .source-row { grid-template-columns: 45px minmax(0, 1fr) auto; gap: 4px 9px; }
+    .fleet .source-list { gap: 8px; }
+    .fleet .report { margin-bottom: 10px; }
+    .fleet .page-heading { flex-wrap: wrap; }
+}
+@media (max-width: 360px) {
+    .fleet .filter-toggle svg { display: none; }
+    .fleet .source-count { display: none; }
+    .fleet .source-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .fleet .source-row .row-time, .fleet .source-row .status-badge { grid-column: 2; }
+    .fleet .source-row .source-running, .fleet .source-row .source-error { grid-column: 1; grid-row: 2; }
 }

@@ -129,6 +129,42 @@ test("optional archive, live updates and analysis share the packaged application
 
 const embedded = "Samples/Embedded/bin/Release/net11.0/Embedded.dll";
 
+test("the first viewport shows controls, the next job, the chart and actual activity", { timeout: 60000 }, async t => {
+    const server = await start(t, embedded, { ASPNETCORE_ENVIRONMENT: "Development" });
+    const page = await open(t, server + "/quartz-supervisor/", { viewport: { width: 1366, height: 768 } });
+    await page.locator(".run-list .run-row").first().waitFor();
+    await page.locator(".schedule-list .signal-row").first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const visible = async selector => page.locator(selector).evaluateAll(rows => rows.filter(row => {
+        const { top, bottom, height } = row.getBoundingClientRect();
+        return height > 0 && top >= 0 && bottom <= innerHeight;
+    }).length);
+    assert.equal(await visible(".overview .trend"), 1);
+    assert.equal(await visible(".activity-filters button"), 3);
+    assert.ok(await visible(".signal-row") >= 2);
+    assert.ok(await visible(".run-row") >= 1);
+    assert.doesNotMatch(await page.locator(".countdown").innerText(), /undefined|NaN/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await visible(".poster-job"), 1);
+    assert.equal(await visible(".overview .trend"), 1);
+    assert.equal(await visible(".activity-filters button"), 3);
+    assert.ok(await visible(".run-row") >= 1);
+    const toggle = page.locator(".schedule-toggle");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(await visible(".signal-row"), 0);
+    await toggle.click();
+    await page.locator(".schedule-toggle[aria-expanded=true]").waitFor();
+    assert.ok(await visible(".signal-row") >= 2);
+    await toggle.click();
+    await page.locator(".activity-filters button").last().click();
+    await page.locator(".activity-filters button:last-child[aria-pressed=true]").waitFor();
+    assert.equal(await page.locator('.run-list .run-row:not([data-state="Failed"])').count(), 0);
+    await page.locator('.primary-nav a[data-section="jobs"]').click();
+    await page.locator(".record-table tbody tr").first().waitFor();
+    assert.ok(await visible(".record-table tbody tr") >= 2);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
 test("search, filters, actions, metrics, export and narrow screens", { timeout: 60000 }, async t => {
     const server = await start(t, embedded, { ASPNETCORE_ENVIRONMENT: "Development" });
     const page = await open(t, server + "/quartz-supervisor/");
@@ -439,7 +475,8 @@ test("standalone viewer isolates credentials and groups Quartz 3 and 4 APIs by a
     await page.locator('.source-list[aria-busy="false"] .source-link').first().waitFor();
     const links = page.locator(".source-link");
     assert.equal(await links.count(), 2);
-    assert.equal(await links.first().innerText(), await links.last().innerText());
+    // Two services can expose the same native name. Their visible links must stay distinct.
+    assert.deepEqual(await links.allInnerTexts(), ["alpha / DefaultQuartzScheduler", "beta / DefaultQuartzScheduler"]);
     assert.doesNotMatch(await page.content(), /sample-(alpha|beta)-guard|never-export-this/);
     await page.getByRole("combobox", { name: "Environment" }).selectOption("Production");
     await page.waitForFunction(() => document.querySelectorAll(".source-link").length === 1);
@@ -477,6 +514,17 @@ test("standalone viewer isolates credentials and groups Quartz 3 and 4 APIs by a
     await page.locator('.source-list[aria-busy="false"] .source-link').first().waitFor();
     assert.equal(await page.locator('.source-row [data-state="Standby"].status-badge').count(), 1);
     assert.equal(await page.locator('.source-row [data-state="Running"].status-badge').count(), 1);
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
+    await page.getByRole("button", { name: "Standby", exact: true }).click();
+    await page.locator(".filter-summary").waitFor();
+    assert.equal(await page.locator(".source-row").count(), 1);
+    await page.getByRole("button", { name: "Reset filters" }).click();
+    await page.waitForFunction(() => document.querySelectorAll(".source-row").length === 2);
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
+    await page.locator("#directory-tools").waitFor({ state: "hidden" });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    assert.ok(await page.locator(".source-row").first().evaluate(row => row.getBoundingClientRect().bottom <= innerHeight));
+
 });
 
 test("timeline filters, custom UTC dates and narrow list stay in sync with the chart", { timeout: 60000 }, async t => {

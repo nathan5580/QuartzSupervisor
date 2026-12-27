@@ -5,7 +5,7 @@ namespace QuartzSupervisor.Integration;
 
 internal sealed class SchedulerDashboardQueries(DashboardBackend backend, RemoteDirectory directory, ISchedulerDashboardAccess access,
     DashboardAudit audit, DashboardJournal journal, ISchedulerDashboardUpdates updates, IOptions<ExecutionHistoryOptions> historyOptions,
-    AlertLedger alerts, SupervisorRecorder recorder) : ISchedulerDashboardQueries
+    AlertLedger alerts, SupervisorRecorder recorder, TriggerInventoryCache cache) : ISchedulerDashboardQueries
 {
     public Task<IReadOnlyList<SchedulerSummary>> GetSchedulersAsync(CancellationToken ct) => SchedulersAsync(false, ct);
     public Task<IReadOnlyList<SchedulerSummary>> RefreshSchedulersAsync(CancellationToken ct) => SchedulersAsync(true, ct);
@@ -64,14 +64,13 @@ internal sealed class SchedulerDashboardQueries(DashboardBackend backend, Remote
         var target = await backend.Scheduler(schedulerName, DashboardPermission.View, ct).ConfigureAwait(false);
         if (target.Bridge is { } bridge) return (await bridge.ReadAsync(ct).ConfigureAwait(false)).Overview();
         var scheduler = target.Native;
-        var jobs = await scheduler.QueryJobs(new JobQuery { Take = 0, IncludeTotalCount = true }, ct).ConfigureAwait(false);
-        var triggers = await scheduler.QueryTriggers(new TriggerQuery { Take = PagedQuery.All }, ct).ConfigureAwait(false);
-        var late = DateTimeOffset.UtcNow.AddMinutes(-1);
-        return new(new(schedulerName, (await scheduler.GetStatus(ct).ConfigureAwait(false)).ToString()), jobs.TotalCount ?? 0, triggers.Items.Count,
-            triggers.Items.Where(t => t.NextFireTimeUtc is not null && t.State is TriggerState.Normal or TriggerState.Executing or TriggerState.Blocked)
-                .OrderBy(t => t.NextFireTimeUtc).ThenBy(t => t.Key.Group, StringComparer.Ordinal).ThenBy(t => t.Key.Name, StringComparer.Ordinal).Take(5).Select(DashboardBackend.Summary).ToArray())
-        { LateTriggers = triggers.Items.Count(t => t.State is TriggerState.Normal or TriggerState.Blocked && t.NextFireTimeUtc < late) };
+        var triggers = await cache.ReadAsync(scheduler, Window(schedulerName), true, ct).ConfigureAwait(false);
+        return triggers.Overview(new(schedulerName, (await scheduler.GetStatus(ct).ConfigureAwait(false)).ToString()));
     }
+
+    private TimeSpan Window(string name) => backend.IsRemote(name) || !backend.Options.LiveUpdates
+        ? TimeSpan.Zero : backend.Options.InventoryCacheDuration;
+
     public async Task<DashboardPage<JobSummary>> GetJobsAsync(string schedulerName, string? nameFilter, int skip, CancellationToken ct, string? groupFilter = null, string? stateFilter = null)
     {
         var target = await backend.Scheduler(schedulerName, DashboardPermission.View, ct).ConfigureAwait(false);
@@ -83,7 +82,7 @@ internal sealed class SchedulerDashboardQueries(DashboardBackend backend, Remote
         var offset = filterState ? 0 : skip;
         var matched = 0;
         var result = new List<JobSummary>(size + 1);
-        ILookup<JobKey, TriggerSummary>? triggers = null;
+        TriggerInventory? triggers = null;
         ILookup<JobKey, FireInstance>? running = null;
         bool more;
         do
@@ -97,14 +96,13 @@ internal sealed class SchedulerDashboardQueries(DashboardBackend backend, Remote
             }, ct).ConfigureAwait(false);
             if (page.Items.Count == 0) { more = false; break; }
             // One header index and one live snapshot, shared across every job and every state-filter page.
-            triggers ??= (await scheduler.QueryTriggers(new TriggerQuery { Take = PagedQuery.All }, ct).ConfigureAwait(false))
-                .Items.ToLookup(t => t.JobKey, DashboardBackend.Summary);
+            triggers ??= await cache.ReadAsync(scheduler, Window(schedulerName), false, ct).ConfigureAwait(false);
             running ??= (await scheduler.QueryFireInstances(new FireInstanceQuery { Take = PagedQuery.All }, ct).ConfigureAwait(false))
                 .Items.Where(r => r.JobKey is not null).ToLookup(r => r.JobKey!);
             foreach (var job in page.Items)
             {
                 var summary = DashboardBackend.SummarizeJob(new(job.Key.Group, job.Key.Name, job.Description, job.Durable, job.RequestsRecovery),
-                    triggers[job.Key].ToArray(), running[job.Key].Count(), null);
+                    triggers.ForJob(job.Key), running[job.Key].Count(), null);
                 if (filterState && !string.Equals(stateFilter, summary.State, StringComparison.OrdinalIgnoreCase)) continue;
                 if (filterState && matched++ < skip) continue;
                 result.Add(summary);
@@ -165,6 +163,9 @@ internal sealed class SchedulerDashboardQueries(DashboardBackend backend, Remote
         if (target.Bridge is { } bridge) return (await bridge.ReadAsync(ct).ConfigureAwait(false)).TriggerPage(nameFilter, groupFilter, stateFilter, skip);
         var scheduler = target.Native;
         ArgumentOutOfRangeException.ThrowIfNegative(skip);
+        if (Window(schedulerName) > TimeSpan.Zero && string.IsNullOrWhiteSpace(nameFilter)
+            && string.IsNullOrWhiteSpace(groupFilter) && string.IsNullOrWhiteSpace(stateFilter) && cache.Current(scheduler) is { } inventory)
+            return inventory.Page(skip, backend.Options.PageSize);
         TriggerState? state = null;
         if (!string.IsNullOrWhiteSpace(stateFilter)) state = Enum.TryParse<TriggerState>(stateFilter, true, out var parsed) && Enum.IsDefined(parsed) ? parsed : throw new ArgumentException("Invalid trigger state.");
         var page = await scheduler.QueryTriggers(new TriggerQuery

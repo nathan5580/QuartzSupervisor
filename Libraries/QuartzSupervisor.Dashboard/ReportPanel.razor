@@ -74,8 +74,8 @@
             {
                 var bucket = counts[i];
                 var values = bucket.Metrics;
-                var text = $"{When(bucket.Start)} – {When(bucket.End)} UTC · {values.Count} runs · {values.Failed} failed · " +
-                    (_metric == "Success" ? values.SuccessLabel + " succeeded" : $"{(_metric == "Runs" ? "p95" : _metric)} {RunMetrics.Duration(Percentile(values))}");
+                var text = $"{When(bucket.Start)} – {When(bucket.End)} UTC · {values.Count} {L.Amount("runs", values.Count)} · {values.Failed} {L.Amount("failed", values.Failed)} · " +
+                    (_metric == "Success" ? values.SuccessLabel + " " + L["succeeded"] : $"{(_metric == "Runs" ? "p95" : _metric)} {RunMetrics.Duration(Percentile(values))}");
                 var position = i < counts.Length / 3 ? "start" : i >= counts.Length * 2 / 3 ? "end" : "center";
                 <button class="trend-slot" disabled="@(values.Count == 0)" aria-label="@text" data-position="@position"
                         @onclick="() => Select(bucket)">

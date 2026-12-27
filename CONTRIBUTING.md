@@ -18,12 +18,14 @@ To test authenticated browser sessions, set `Dashboard__RequireAuthentication=tr
 
 ## Verify the packages
 
-From the repository root, build Release as above and pack all three libraries to a local feed.
+From the repository root, build Release as above and stage the candidate in a fresh `artifacts/release` directory. The API compatibility check uses Git history. Use a full clone when running it locally.
 
 ```sh
-dotnet pack Libraries/QuartzSupervisor.Integration -c Release --no-build -o artifacts/packages
-dotnet pack Libraries/QuartzSupervisor.Dashboard -c Release --no-build -o artifacts/packages
-dotnet pack Libraries/QuartzSupervisor.Quartz3 -c Release --no-build -o artifacts/packages
+for project in Libraries/*/*.csproj; do
+    dotnet pack "$project" -c Release --no-build --no-restore -o artifacts/packages
+done
+python3 scripts/verify-packages.py
+bash scripts/check-api.sh
 ```
 
 The browser consumer references the packaged UI from this feed with no project reference or host Razor files. For successive rebuilds of the same version use a fresh `NUGET_PACKAGES` location to avoid stale packages. Run the following in a fresh shell. Use Node.js 24 or newer.
@@ -39,7 +41,7 @@ npm test
 BROWSER=webkit npm test
 ```
 
-CI also builds older service hosts with `-p:Quartz3Version=3.18.1 -p:UsePackagedConnector=true` and `-p:QuartzVersion=4.3.0` in separate artifact directories. The current dashboard remains on Quartz 4.10.1 for those checks.
+See the [large inventory and SignalR checks](docs/performance.md) to reproduce the load tests. CI also builds older service hosts with `-p:Quartz3Version=3.18.1 -p:UsePackagedConnector=true` and `-p:QuartzVersion=4.3.0` in separate artifact directories. The current dashboard remains on Quartz 4.10.1 for those checks.
 
 ## Run several APIs
 
@@ -57,7 +59,7 @@ Open [the directory](http://127.0.0.1:5210/). The viewer starts read-only. Add `
 
 ## Project images
 
-The [SVG mark](Libraries/QuartzSupervisor.Dashboard/wwwroot/quartz-mark.svg) is the source for the [128 px package icon](Libraries/QuartzSupervisor.Dashboard/icon.png) used by all three NuGet packages. The [social preview](docs/images/social-preview.png) and the [interface captures](docs/images) use the embedded sample only. Keep real scheduler names and production logs out of screenshots.
+The [SVG mark](Libraries/QuartzSupervisor.Dashboard/wwwroot/quartz-mark.svg) is the source for the [128 px package icon](Libraries/QuartzSupervisor.Dashboard/icon.png) used by all nine NuGet packages. The [social preview](docs/images/social-preview.png) and the [interface captures](docs/images) use only the isolated examples. Keep real scheduler names and production logs out of screenshots.
 
 ## Project boundaries
 

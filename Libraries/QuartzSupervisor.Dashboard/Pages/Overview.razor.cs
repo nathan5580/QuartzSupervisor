@@ -15,7 +15,7 @@ public partial class Overview : IDisposable
     [SupplyParameterFromQuery(Name = "scheduler")] public string? SchedulerName { get; set; }
     private readonly CancellationTokenSource _lifetime = new();
     private DashboardOverview? _overview;
-    private bool _canOperate;
+    private bool _canOperate, _showUpcoming;
     private DashboardHistory? _recent;
     private int _filter, _take = 8;
     private IReadOnlyList<DashboardExecution> _running = [];
@@ -34,7 +34,7 @@ public partial class Overview : IDisposable
         if (_scheduler != name)
         {
             _overview = null; _message = null; _running = []; _failures = _recent = null;
-            _canOperate = false; _loading = true; Filter(0);
+            _canOperate = _showUpcoming = false; _loading = true; Filter(0);
         }
         _scheduler = name;
         if (name.Length == 0) { _loading = false; return; }
