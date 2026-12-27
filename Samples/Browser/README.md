@@ -11,6 +11,6 @@ This small static example shows two fictional APIs and six jobs. It runs in one 
 
 ## Run offline
 
-Download the **QuartzSupervisor-Playground** artifact from a successful [main build](https://github.com/nathan5580/QuartzSupervisor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess). Extract all its files into one directory and open `index.html`. The two external links lead to the project page and source repository.
+[Download the offline demo](https://github.com/nathan5580/QuartzSupervisor/releases/download/v1.0.0-rc.1/QuartzSupervisor-Playground.zip). Extract all its files into one directory and open `index.html`. The two external links lead to the project page and source repository.
 
 To build it locally, run `python3 scripts/package-playground.py` from the repository root. Open `artifacts/playground/index.html` or serve the entire output directory on a static host. The build reuses the dashboard styles, icons, fonts, licenses and translations. Test with `node --test Tests/Browser/playground.test.mjs` after installing the [browser dependencies](../../CONTRIBUTING.md).

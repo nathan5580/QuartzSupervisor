@@ -1,6 +1,6 @@
 # Move to 1.0.0-rc.1
 
-This candidate is available from the [main CI artifacts](https://github.com/nathan5580/QuartzSupervisor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess). Extract **QuartzSupervisor-NuGet** and use that directory as a package source. Keep all direct `QuartzSupervisor*` references on the same candidate version. For a first installation, follow [Start here](../README.md#start-here).
+Install [the release candidate from NuGet.org](https://www.nuget.org/packages/QuartzSupervisor/1.0.0-rc.1). Keep all direct `QuartzSupervisor*` references on the same candidate version. For a first installation, follow [Start here](../README.md#start-here).
 
 ## Choose where it runs
 

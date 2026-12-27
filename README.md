@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://www.nuget.org/packages/QuartzSupervisor/1.0.0-rc.1">NuGet</a> ·
   <a href="https://n8.lu/apps/quartz-supervisor/demo/?lang=en">Try it online</a> ·
   <a href="#try-it-locally">Run locally</a> ·
   <a href="#embed-beside-your-scheduler">Embed</a> ·
@@ -64,7 +65,7 @@ The solution uses SDK **11.0.101**, Quartz.NET **4.10.1** and a separate Quartz 
 
 With the [command-line tool](docs/viewer.md) installed, run `quartz-supervisor --demo`. Open [127.0.0.1:5210](http://127.0.0.1:5210/). The four sample jobs live in memory. Use `--api orders=https://orders.example/quartz-api` to connect a real scheduler in read-only mode.
 
-**Download a tested build.** Sign in to GitHub and open the latest successful [CI run on main](https://github.com/nathan5580/QuartzSupervisor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess). Under **Artifacts**, download **QuartzSupervisor-Demo.zip** and extract it. The [quick start](Samples/QuickStart/README.md) covers macOS, Linux and Windows. With the ASP.NET Core 11 runtime installed, run `dotnet QuartzSupervisor.Demo.dll demo` or `dotnet QuartzSupervisor.Demo.dll multi` from the extracted directory. The second command starts a Quartz 3 service, a Quartz 4 service and one local viewer.
+**[Download the .NET demo](https://github.com/nathan5580/QuartzSupervisor/releases/download/v1.0.0-rc.1/QuartzSupervisor-Demo.zip)** and extract it. The [quick start](Samples/QuickStart/README.md) covers macOS, Linux and Windows. With the ASP.NET Core 11 runtime installed, run `dotnet QuartzSupervisor.Demo.dll demo` or `dotnet QuartzSupervisor.Demo.dll multi` from the extracted directory. The second command starts a Quartz 3 service, a Quartz 4 service and one local viewer.
 
 **From source**, use the .NET 11 SDK.
 
@@ -74,12 +75,11 @@ dotnet run --project Samples/Embedded --no-launch-profile -- --environment Devel
 
 Open [the demo](http://127.0.0.1:5000/quartz-supervisor/). It runs in-memory jobs, including a deliberate validation failure, a cancellable delay and a report with progress. Development enables anonymous controls. Restarting clears the sample.
 
-### Install the local packages
+### Install from NuGet
 
-Version `1.0.0-rc.1` is distributed as a local NuGet feed. Extract **QuartzSupervisor-NuGet** from the same [CI run](https://github.com/nathan5580/QuartzSupervisor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) or build it with the [contributor commands](CONTRIBUTING.md). Keep the packages together in the feed and retain your usual upstream sources. From the consuming project, register the local directory once and add the dashboard.
+Add [QuartzSupervisor 1.0.0-rc.1](https://www.nuget.org/packages/QuartzSupervisor/1.0.0-rc.1) to the ASP.NET Core project that will serve the dashboard.
 
 ```sh
-dotnet nuget add source /absolute/path/to/packages --name quartz-supervisor-local
 dotnet add package QuartzSupervisor --version 1.0.0-rc.1
 ```
 
