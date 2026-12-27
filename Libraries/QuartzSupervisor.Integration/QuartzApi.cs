@@ -28,6 +28,7 @@ public sealed class QuartzApi
     public string ClientName => BaseAddress is null ? Name : "QuartzSupervisor:" + Name;
     public IReadOnlyList<string> Schedulers { get; }
     public bool ReadOnly { get; set; }
+    public string? Environment { get; set; }
     public bool Events { get; set; } = true;
 
     internal static bool ValidName(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 400

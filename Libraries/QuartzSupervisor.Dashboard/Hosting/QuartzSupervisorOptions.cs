@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Quartz;
 using QuartzSupervisor.Integration;
 
 namespace QuartzSupervisor.Dashboard;
@@ -9,7 +10,57 @@ public sealed class QuartzSupervisorOptions
     public string Path { get; set; } = "/quartz-supervisor";
     public string Title { get; set; } = "Quartz Supervisor";
     public bool RequireAuthentication { get; set; } = true;
-    public bool ReadOnly { get; set; }
+    public bool ReadOnly { get; set; } = true;
+    public bool AdministrationEnabled { get; set; }
+    public string? AuditPolicy { get; set; }
+    public SupervisorRoles? Roles { get; set; }
+    internal Action<ExecutionHistoryOptions>? ConfigureHistory { get; private set; }
+
+    /// <summary>Require a named host policy on pages, the SignalR circuit and each operation.</summary>
+    public QuartzSupervisorOptions UseAuthorization(string policy)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(policy);
+        AccessPolicy = policy;
+        RequireAuthentication = true;
+        return this;
+    }
+
+    /// <summary>Restrict access to the four named roles. Use AllowOperations or AllowAdministration to enable writes.</summary>
+    public QuartzSupervisorOptions UseRoles(string viewer = "viewer", string @operator = "operator",
+        string administrator = "administrator", string auditor = "auditor")
+    {
+        Roles = new(viewer, @operator, administrator, auditor);
+        return this;
+    }
+
+    public QuartzSupervisorOptions AllowOperations(string? policy = null)
+    {
+        ReadOnly = false;
+        if (policy is not null) OperatePolicy = policy;
+        return this;
+    }
+
+    /// <summary>Explicitly allow administration. Also enables operations, retaining all configured policies.</summary>
+    public QuartzSupervisorOptions AllowAdministration(string? policy = null)
+    {
+        AllowOperations();
+        AdministrationEnabled = true;
+        if (policy is not null) AdministerPolicy = policy;
+        return this;
+    }
+
+    public QuartzSupervisorOptions UseLiveUpdates(bool enabled = true)
+    {
+        Management.LiveUpdates = enabled;
+        return this;
+    }
+
+    /// <summary>Set limits for local Quartz history. Omit settings to retain the host's choices.</summary>
+    public QuartzSupervisorOptions UseExecutionHistory(Action<ExecutionHistoryOptions>? configure = null)
+    {
+        if (configure is not null) ConfigureHistory += configure;
+        return this;
+    }
     /// <summary>Registered host authentication schemes. An empty array uses the host default.</summary>
     public string[] AuthenticationSchemes { get; set; } = [];
     /// <summary>Optional ASP.NET Core policy on every page and the SignalR circuit.</summary>
@@ -37,6 +88,7 @@ public sealed class QuartzSupervisorOptions
         foreach (var item in section.GetChildren())
         {
             var api = AddApi(item.Key, item.Value ?? item["Url"], item.GetSection("Schedulers").Get<string[]>() ?? []);
+            api.Environment = item["Environment"];
             api.ReadOnly = item.GetValue<bool>("ReadOnly");
             api.Events = item.GetValue("Events", true);
         }
@@ -50,6 +102,12 @@ public sealed class QuartzSupervisorOptions
         AuthenticationSchemes = section.GetSection(nameof(AuthenticationSchemes)).Get<string[]>() ?? [];
         AccessPolicy = section[nameof(AccessPolicy)];
         ReadOnly = section.GetValue(nameof(ReadOnly), ReadOnly);
+        AdministrationEnabled = section.GetValue(nameof(AdministrationEnabled), AdministrationEnabled);
+        AuditPolicy = section[nameof(AuditPolicy)];
+        Management.LiveUpdates = section.GetValue(nameof(Management.LiveUpdates), Management.LiveUpdates);
+        if (section.GetSection(nameof(Roles)) is { } roles && roles.Exists())
+            UseRoles(roles["Viewer"] ?? "viewer", roles["Operator"] ?? "operator",
+                roles["Administrator"] ?? "administrator", roles["Auditor"] ?? "auditor");
         ViewPolicy = section[nameof(ViewPolicy)];
         OperatePolicy = section[nameof(OperatePolicy)];
         AdministerPolicy = section[nameof(AdministerPolicy)];
@@ -74,7 +132,18 @@ public sealed class QuartzSupervisorOptions
             throw new ArgumentException("Supply individual authentication scheme names.");
         if (!RequireAuthentication && AuthenticationSchemes.Length != 0)
             throw new ArgumentException("Authentication schemes require RequireAuthentication to be enabled.");
-        foreach (var policy in new[] { AccessPolicy, ViewPolicy, OperatePolicy, AdministerPolicy, LogsPolicy })
+        if (Roles is not null && (!RequireAuthentication || Roles.All.Any(string.IsNullOrWhiteSpace)
+            || Roles.All.Distinct(StringComparer.OrdinalIgnoreCase).Count() != 4))
+            throw new ArgumentException("Role profiles require sign-in and four distinct role names.");
+        foreach (var api in Management.Apis)
+            if (api.Environment is { } label && (string.IsNullOrWhiteSpace(label) || label.Length > 60 || label.Any(char.IsControl)))
+                throw new ArgumentException("Use an environment name with 1 to 60 printable characters.");
+        foreach (var policy in new[] { AccessPolicy, ViewPolicy, OperatePolicy, AdministerPolicy, LogsPolicy, AuditPolicy })
             if (policy is not null) ArgumentException.ThrowIfNullOrWhiteSpace(policy);
     }
+}
+
+public sealed record SupervisorRoles(string Viewer, string Operator, string Administrator, string Auditor)
+{
+    internal string[] All => [Viewer, Operator, Administrator, Auditor];
 }

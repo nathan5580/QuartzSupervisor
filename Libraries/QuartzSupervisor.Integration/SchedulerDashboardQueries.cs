@@ -482,7 +482,8 @@ internal sealed class SchedulerDashboardQueries(DashboardBackend backend, Remote
 
     public async Task<IReadOnlyList<DashboardAuditEntry>> GetAuditAsync(string schedulerName, CancellationToken ct)
     {
-        await backend.Scheduler(schedulerName, DashboardPermission.Administer, ct).ConfigureAwait(false);
+        await access.AuthorizeAuditAsync(schedulerName, ct).ConfigureAwait(false);
+        await backend.Resolve(schedulerName, ct).ConfigureAwait(false);
         return audit.Read(schedulerName);
     }
     public async Task<IReadOnlyList<DashboardJobType>> GetJobTypesAsync(string schedulerName, CancellationToken ct)

@@ -62,11 +62,12 @@ internal sealed class SchedulerDashboardEvents(ILogger<SchedulerDashboardEvents>
     }
     public void Dispose() => drain?.Dispose();
 }
-internal sealed class SchedulerDashboardListenerRegistration(SchedulerDashboardEvents events, DashboardJournal journal)
+internal sealed class SchedulerDashboardListenerRegistration(SchedulerDashboardEvents events, DashboardJournal journal, IOptions<SchedulerDashboardOptions> options)
 {
     private readonly HashSet<IScheduler> _attached = [];
     public void EnsureAttached(IScheduler scheduler)
     {
+        if (!options.Value.LiveUpdates) return;
         lock (_attached)
         {
             if (!_attached.Add(scheduler)) return;
@@ -91,6 +92,7 @@ internal sealed class SchedulerDashboardObserver(RemoteDirectory directory, Sche
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (!options.Value.LiveUpdates) return;
         var streams = new Dictionary<string, (CancellationTokenSource Stop, Task Task)>(StringComparer.Ordinal);
         try
         {

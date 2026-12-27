@@ -63,6 +63,7 @@ public sealed class Quartz3ConnectorTests
             builder.Services.AddQuartzSupervisorDashboard(o =>
             {
                 o.RequireAuthentication = false;
+                o.AllowAdministration();
                 if (control) o.AddApi("older");
                 else o.AddApi("older", null, name);
             });

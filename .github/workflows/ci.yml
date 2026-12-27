@@ -3,6 +3,7 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -12,10 +13,10 @@ jobs:
     # Playwright 1.60 ships browser dependencies for this LTS runner.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           global-json-file: global.json
           dotnet-version: 10.0.x
@@ -26,15 +27,9 @@ jobs:
       - run: dotnet pack Libraries/QuartzSupervisor.Integration/QuartzSupervisor.Integration.csproj --configuration Release --no-build --no-restore --output ./artifacts/packages
       - run: dotnet pack Libraries/QuartzSupervisor.Dashboard/QuartzSupervisor.Dashboard.csproj --configuration Release --no-build --no-restore --output ./artifacts/packages
       - run: dotnet pack Libraries/QuartzSupervisor.Quartz3/QuartzSupervisor.Quartz3.csproj --configuration Release --no-build --no-restore --output ./artifacts/packages
-      - name: Check packaged icons, guides and license
-        run: |
-          for package in artifacts/packages/*.nupkg; do
-            unzip -p "$package" '*.nuspec' | grep -q '<icon>icon.png</icon>'
-            unzip -p "$package" icon.png | cmp - Libraries/QuartzSupervisor.Dashboard/icon.png
-            unzip -p "$package" README.md | grep -q '^# Quartz Supervisor'
-            unzip -p "$package" LICENSE | cmp - LICENSE
-          done
-      - uses: actions/setup-node@v7
+      - name: Verify the release set, symbols, Source Link commit and package assets
+        run: python3 scripts/verify-packages.py
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       - run: dotnet publish Tests/Browser/Consumer -c Release -f net11.0 -o artifacts/browser/net11.0
@@ -52,19 +47,19 @@ jobs:
           QUARTZ4_SAMPLE: artifacts/compat/bin/Quartz4Api/release/Quartz4Api.dll
         run: node --test --test-name-pattern=standalone dashboard.test.mjs
       - name: Package the portable demo
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         run: bash Samples/package.sh
       - name: Make the tested NuGet packages available
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v7
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: QuartzSupervisor-NuGet
-          path: artifacts/packages/*.nupkg
+          path: artifacts/release/
           if-no-files-found: error
           compression-level: 0
       - name: Share the demo with executable Mac launchers
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v7
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           path: artifacts/QuartzSupervisor-Demo.zip
           archive: false

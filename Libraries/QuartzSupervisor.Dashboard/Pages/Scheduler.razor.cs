@@ -16,6 +16,7 @@ public partial class Scheduler : IDisposable
     [SupplyParameterFromQuery(Name = "scheduler")] public string? SchedulerName { get; set; }
     private readonly CancellationTokenSource _lifetime = new();
     private SchedulerDetails? _details;
+    private bool _canAudit;
     private IReadOnlyList<CalendarDetails> _calendars = [];
     private IReadOnlyList<DashboardAuditEntry> _audit = [];
     private IReadOnlyList<TriggerSummary> _affected = [];
@@ -54,12 +55,14 @@ public partial class Scheduler : IDisposable
             var calendars = await Queries.GetCalendarsAsync(scheduler, _lifetime.Token);
             IReadOnlyList<DashboardAuditEntry> audit = [];
             string? auditError = null;
-            if (details.Capabilities.CanAdminister)
+            var canAudit = await Context.CanAsync(DashboardPermission.ViewAudit, scheduler, _lifetime.Token);
+            if (canAudit)
             {
                 try { audit = await Queries.GetAuditAsync(scheduler, _lifetime.Token); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { auditError = DashboardErrors.Describe(ex); }
             }
             if (version != _version || _lifetime.IsCancellationRequested) return;
+            _canAudit = canAudit;
             _details = details; _calendars = calendars; _audit = audit; _auditError = auditError; _error = null; _captured = DateTimeOffset.UtcNow;
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }

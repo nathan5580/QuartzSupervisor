@@ -1,0 +1,3 @@
+QuartzSupervisor.Integration
+QuartzSupervisor.Quartz3
+QuartzSupervisor

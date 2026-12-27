@@ -10,16 +10,17 @@ builder.Services.AddQuartz(q =>
         .WithSimpleSchedule(TimeSpan.FromSeconds(15)));
 });
 builder.Services.AddQuartzHostedService();
-builder.Services.AddQuartzSupervisorDashboard(o =>
+builder.Services.AddQuartzSupervisor(o =>
 {
     o.Path = "/admin/schedules";
     o.RequireAuthentication = false;
+    o.AllowOperations();
 });
 
 var app = builder.Build();
 app.UsePathBase("/acme");
 app.UseRouting();
-app.UseQuartzSupervisorDashboard();
+app.UseQuartzSupervisor();
 app.MapGet("/ping", () => "pong");
 app.Run();
 

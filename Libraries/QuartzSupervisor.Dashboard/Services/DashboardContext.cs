@@ -92,7 +92,8 @@ public sealed class DashboardContext
     {
         try
         {
-            await _access.AuthorizeAsync(schedulerName ?? SchedulerName, permission, ct);
+            if (permission == DashboardPermission.ViewAudit) await _access.AuthorizeAuditAsync(schedulerName ?? SchedulerName, ct);
+            else await _access.AuthorizeAsync(schedulerName ?? SchedulerName, permission, ct);
             return true;
         }
         catch (UnauthorizedAccessException) { return false; }

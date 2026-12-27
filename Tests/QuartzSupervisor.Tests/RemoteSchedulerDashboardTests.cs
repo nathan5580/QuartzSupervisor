@@ -27,6 +27,7 @@ public sealed class RemoteSchedulerDashboardTests
         builder.Services.AddQuartzSupervisorDashboard(o =>
         {
             o.RequireAuthentication = false;
+            o.AllowAdministration();
             o.ViewPolicy = "Europe";
             o.AddApi("eu").Events = false;
             o.AddApi("us").Events = false;
@@ -60,6 +61,7 @@ public sealed class RemoteSchedulerDashboardTests
         builder.Services.AddQuartzSupervisorDashboard(o =>
         {
             o.RequireAuthentication = false;
+            o.AllowAdministration();
             o.AddApi("private", null, "default").Events = false;
         });
         await using var hub = builder.Build();
@@ -114,7 +116,7 @@ public sealed class RemoteSchedulerDashboardTests
         hubBuilder.Services.AddQuartz(_ => { });
         hubBuilder.Services.AddQuartzHttpClient(firstName, _ => firstClient);
         hubBuilder.Services.AddQuartzHttpClient(secondName, _ => secondClient);
-        hubBuilder.Services.AddQuartzSupervisorDashboard(options => options.RequireAuthentication = false);
+        hubBuilder.Services.AddQuartzSupervisorDashboard(options => { options.RequireAuthentication = false; options.AllowOperations(); });
         await using var hubApp = hubBuilder.Build();
         await hubApp.StartAsync();
 
@@ -164,7 +166,7 @@ public sealed class RemoteSchedulerDashboardTests
         }).ConfigurePrimaryHttpMessageHandler(apiServer.CreateHandler);
         hubBuilder.Services.AddQuartzSupervisorRemote("billing", "shared-api");
         hubBuilder.Services.AddQuartzSupervisorRemote("reports", "shared-api");
-        hubBuilder.Services.AddQuartzSupervisorDashboard(options => options.RequireAuthentication = false);
+        hubBuilder.Services.AddQuartzSupervisorDashboard(options => { options.RequireAuthentication = false; options.AllowOperations(); });
 
         await using var hubApp = hubBuilder.Build();
         await hubApp.StartAsync();
@@ -200,7 +202,7 @@ public sealed class RemoteSchedulerDashboardTests
             client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
         }).ConfigurePrimaryHttpMessageHandler(server.CreateHandler);
         builder.Services.AddQuartzSupervisorRemote(schedulerName, "remote-history-api");
-        builder.Services.AddQuartzSupervisorDashboard(options => options.RequireAuthentication = false);
+        builder.Services.AddQuartzSupervisorDashboard(options => { options.RequireAuthentication = false; options.AllowOperations(); });
         await using var hub = builder.Build();
         await hub.StartAsync();
         await using var scope = hub.Services.CreateAsyncScope();
@@ -260,6 +262,7 @@ public sealed class RemoteSchedulerDashboardTests
         builder.Services.AddQuartzSupervisorDashboard(o =>
         {
             o.RequireAuthentication = false;
+            o.AllowAdministration();
             o.AddApi("eu");
             o.AddApi("us");
         });
@@ -325,6 +328,7 @@ public sealed class RemoteSchedulerDashboardTests
         builder.Services.AddQuartzSupervisorDashboard(o =>
         {
             o.RequireAuthentication = false;
+            o.AllowAdministration();
             o.AddApi("both").ReadOnly = true;
             o.AddApi("invalid");
             o.AddApi("pin", null, "reports").Events = false;

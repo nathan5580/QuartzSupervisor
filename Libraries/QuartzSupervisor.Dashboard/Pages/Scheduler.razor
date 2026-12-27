@@ -97,9 +97,9 @@
                 }
             </section>
         }
-        @if (_details.Capabilities.CanAdminister)
+        @if (_canAudit)
         {
-            <section class="table-panel" aria-labelledby="audit-heading"><div class="panel-header"><h2 id="audit-heading">Administrative activity</h2><span>@_audit.Count retained entries</span></div><p class="help-text">The latest 500 dashboard commands are retained process-wide across all schedulers; this view shows this scheduler's entries. Restart clears the buffer and oldest entries expire at capacity. This is not a complete Quartz or durable audit log. The host may configure a durable audit sink separately. Actions performed outside this dashboard are not included.</p>
+            <section class="table-panel" aria-labelledby="audit-heading"><div class="panel-header"><h2 id="audit-heading">Administrative activity</h2><span>@_audit.Count retained entries</span></div><p class="help-text">This view lists dashboard commands for this scheduler. The in-memory buffer is shared across schedulers and clears on restart. The host may also save a durable audit.</p>
                 @if (_auditError is not null) { <p class="notice notice-error" role="alert">Audit unavailable: @_auditError</p> }
                 else if (_audit.Count == 0) { <p class="empty-state">No retained administrative activity for this scheduler.</p> }
                 else

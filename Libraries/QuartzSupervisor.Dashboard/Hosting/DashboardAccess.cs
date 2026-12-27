@@ -50,6 +50,9 @@ internal sealed class DashboardAccess(
     DashboardCircuitIdentity circuit,
     DashboardMapping mapping, ISchedulerTargetPolicy targets) : ISchedulerDashboardAccess
 {
+    public ValueTask<string> AuthorizeAuditAsync(string schedulerName, CancellationToken ct)
+        => AuthorizeAsync(schedulerName, DashboardPermission.ViewAudit, ct);
+
     public async ValueTask<string> AuthorizeAsync(string schedulerName, DashboardPermission permission, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
@@ -82,6 +85,8 @@ internal sealed class DashboardAccess(
         var mutation = permission is DashboardPermission.Operate or DashboardPermission.Administer;
         if (mutation && options.ReadOnly)
             throw new UnauthorizedAccessException("This dashboard is read-only.");
+        if (permission == DashboardPermission.Administer && !options.AdministrationEnabled)
+            throw new UnauthorizedAccessException("Administration has not been enabled.");
         var expiry = circuit.ExpiresUtc ?? http.HttpContext?.Features.Get<IAuthenticateResultFeature>()?.AuthenticateResult?.Properties?.ExpiresUtc;
         var tokenExpired = long.TryParse(user.FindFirst("exp")?.Value, out var expirySeconds)
             && expirySeconds <= DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -103,6 +108,31 @@ internal sealed class DashboardAccess(
 
         if (endpoint is null) await RequirePolicyAsync(options.AccessPolicy);
         await RequirePolicyAsync(options.ViewPolicy);
+        if (options.Roles is { } roles)
+        {
+            var allowed = permission switch
+            {
+                DashboardPermission.Operate => user.IsInRole(roles.Operator) || user.IsInRole(roles.Administrator),
+                DashboardPermission.Administer => user.IsInRole(roles.Administrator),
+                DashboardPermission.ViewAudit => user.IsInRole(roles.Administrator) || user.IsInRole(roles.Auditor),
+                DashboardPermission.ViewLogs => user.IsInRole(roles.Administrator) || user.IsInRole(roles.Auditor) || user.IsInRole(roles.Operator),
+                _ => roles.All.Any(user.IsInRole)
+            };
+            if (!allowed) throw new UnauthorizedAccessException("Your role does not allow this action.");
+        }
+        if (permission == DashboardPermission.ViewAudit)
+        {
+            if (options.AuditPolicy is { } audit) await RequirePolicyAsync(audit);
+            else if (options.Roles is null)
+            {
+                // In the absence of an independent audit grant, retain the administrator boundary.
+                if (options.ReadOnly || !options.AdministrationEnabled ||
+                    !await targets.SupportsAsync(schedulerName, DashboardPermission.Administer, ct))
+                    throw new UnauthorizedAccessException("An audit policy or administration grant is required.");
+                await RequirePolicyAsync(options.OperatePolicy);
+                await RequirePolicyAsync(options.AdministerPolicy);
+            }
+        }
         if (permission == DashboardPermission.ViewLogs)
         {
             if (!options.Logs.Enabled) throw new UnauthorizedAccessException("The dashboard journal is disabled.");

@@ -76,6 +76,8 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddQuartzSupervisorDashboard(builder.Configuration.GetSection("Dashboard"), options =>
 {
     options.RequireAuthentication = builder.Configuration.GetValue("Dashboard:RequireAuthentication", !builder.Environment.IsDevelopment());
+    options.ReadOnly = builder.Configuration.GetValue("Dashboard:ReadOnly", !builder.Environment.IsDevelopment());
+    options.AdministrationEnabled = builder.Configuration.GetValue("Dashboard:AdministrationEnabled", builder.Environment.IsDevelopment());
     options.Management.RedactDiagnostic = text => text; // This sample emits only fixed, non-sensitive demonstration diagnostics.
     if (options.RequireAuthentication)
     {

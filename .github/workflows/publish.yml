@@ -1,0 +1,76 @@
+name: Publish NuGet
+
+on:
+  release:
+    types: [published]
+  # A manual run only tests the path to a disposable local feed.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  rehearse:
+    needs: verify
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Only release commits already on main
+        if: github.event_name == 'release'
+        run: git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: QuartzSupervisor-NuGet
+          path: release
+      - name: Rehearse a push without credentials
+        working-directory: release
+        run: |
+          sha256sum --check SHA256SUMS
+          mkdir "$RUNNER_TEMP/feed"
+          while IFS= read -r package; do
+            dotnet nuget push "$package" --source "$RUNNER_TEMP/feed" --no-symbols
+            cmp "$package" "$RUNNER_TEMP/feed/$package"
+          done < publish-order.txt
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: rehearse
+    if: github.repository == 'nathan5580/QuartzSupervisor' && github.event_name == 'release' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    environment: nuget
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 11.0.101
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: QuartzSupervisor-NuGet
+      - run: sha256sum --check SHA256SUMS
+      - name: Exchange GitHub identity for a temporary NuGet key
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publish the approved packages and their symbols
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          while IFS= read -r package; do
+            dotnet nuget push "$package" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+          done < publish-order.txt

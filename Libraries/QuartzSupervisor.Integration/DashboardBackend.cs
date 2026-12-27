@@ -37,7 +37,7 @@ internal sealed class DashboardBackend(ISchedulerDashboardAccess access, IServic
         if (directory.Api(name) is { } api)
         {
             var target = await directory.RequireAsync(api, name, ct).ConfigureAwait(false);
-            if (permission != DashboardPermission.View && (target.ReadOnly || target.IsBridge && permission == DashboardPermission.Administer))
+            if (permission is DashboardPermission.Operate or DashboardPermission.Administer && (target.ReadOnly || target.IsBridge && permission == DashboardPermission.Administer))
                 throw new UnauthorizedAccessException("This API does not allow that operation.");
             return target.IsBridge
                 ? new(null, _bridges.GetOrAdd(name, _ => new Quartz3Client(directory, api, target, Options, updates)))

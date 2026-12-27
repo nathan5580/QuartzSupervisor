@@ -23,6 +23,54 @@ namespace QuartzSupervisor.Tests;
 public sealed class DashboardAuthorizationTests
 {
     [Fact]
+    public async Task Short_registration_is_read_only_even_for_an_authenticated_administrator()
+    {
+        var builder = WebApplication.CreateBuilder();
+        var user = new MutableAuthenticationState();
+        user.SetUser("owner", "administrator");
+        builder.Services.AddQuartzSupervisor();
+        builder.Services.AddScoped<AuthenticationStateProvider>(_ => user);
+        await using var app = builder.Build();
+        await using var scope = app.Services.CreateAsyncScope();
+        var access = scope.ServiceProvider.GetRequiredService<ISchedulerDashboardAccess>();
+        Assert.Equal("owner", await access.AuthorizeAsync("orders", DashboardPermission.View, default));
+        foreach (var permission in new[] { DashboardPermission.Operate, DashboardPermission.Administer, DashboardPermission.ViewAudit })
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => access.AuthorizeAsync("orders", permission, default).AsTask());
+        app.Services.GetRequiredService<QuartzSupervisorOptions>().AllowOperations();
+        Assert.Equal("owner", await access.AuthorizeAsync("orders", DashboardPermission.Operate, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => access.AuthorizeAsync("orders", DashboardPermission.Administer, default).AsTask());
+    }
+
+    [Theory]
+    [InlineData("viewer", true, false, false, false, false)]
+    [InlineData("operator", true, true, false, true, false)]
+    [InlineData("administrator", true, true, true, true, true)]
+    [InlineData("auditor", true, false, false, true, true)]
+    [InlineData("unknown", false, false, false, false, false)]
+    public async Task Role_matrix_keeps_auditors_independent_of_mutations(string role, bool view, bool operate, bool administer, bool logs, bool audit)
+    {
+        var builder = WebApplication.CreateBuilder();
+        var user = new MutableAuthenticationState();
+        user.SetUser("person", role);
+        builder.Services.AddQuartzSupervisor(o => o.UseRoles().AllowAdministration());
+        builder.Services.AddScoped<AuthenticationStateProvider>(_ => user);
+        await using var app = builder.Build();
+        await using var scope = app.Services.CreateAsyncScope();
+        var access = scope.ServiceProvider.GetRequiredService<ISchedulerDashboardAccess>();
+        foreach (var (permission, allowed) in new[]
+        {
+            (DashboardPermission.View, view), (DashboardPermission.Operate, operate),
+            (DashboardPermission.Administer, administer), (DashboardPermission.ViewLogs, logs),
+            (DashboardPermission.ViewAudit, audit)
+        })
+        {
+            var call = access.AuthorizeAsync("orders", permission, default).AsTask();
+            if (allowed) Assert.Equal("person", await call);
+            else await Assert.ThrowsAsync<UnauthorizedAccessException>(() => call);
+        }
+    }
+
+    [Fact]
     public async Task Configured_scheme_and_policy_cover_the_dashboard_and_its_live_connection_only()
     {
         var builder = WebApplication.CreateBuilder();
@@ -73,6 +121,7 @@ public sealed class DashboardAuthorizationTests
         builder.Services.AddAuthorization(o => o.AddPolicy("Troubleshoot", p => p.RequireRole("diagnostics")));
         builder.Services.AddQuartzSupervisorDashboard(o =>
         {
+            o.AllowAdministration();
             o.LogsPolicy = "Troubleshoot";
             o.Logs.Capacity = 2;
             o.Logs.IncludeTargetNames = false;
@@ -234,7 +283,7 @@ public sealed class DashboardAuthorizationTests
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddQuartz(options => options.UseInMemoryStore());
-        builder.Services.AddQuartzSupervisorDashboard();
+        builder.Services.AddQuartzSupervisorDashboard(o => o.AllowOperations());
         builder.Services.AddScoped<AuthenticationStateProvider>(_ => identity);
         builder.Services.AddAuthorization(options => options.AddPolicy("DashboardAdmin", policy => policy.RequireRole("DashboardAdmin")));
         await using var app = builder.Build();
@@ -266,6 +315,7 @@ public sealed class DashboardAuthorizationTests
         builder.Services.AddQuartz(options => options.UseInMemoryStore());
         builder.Services.AddQuartzSupervisorDashboard(options =>
         {
+            options.AllowAdministration();
             options.ViewPolicy = "Tenant";
             options.OperatePolicy = "Operate";
             options.AdministerPolicy = "Administer";
@@ -294,7 +344,7 @@ public sealed class DashboardAuthorizationTests
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddQuartz(options => options.UseInMemoryStore());
-        builder.Services.AddQuartzSupervisorDashboard(options => options.RequireAuthentication = false);
+        builder.Services.AddQuartzSupervisorDashboard(options => { options.RequireAuthentication = false; options.AllowOperations(); });
         await using var app = builder.Build();
         await using var scope = app.Services.CreateAsyncScope();
         var scheduler = await scope.ServiceProvider.GetRequiredService<ISchedulerFactory>().GetScheduler();

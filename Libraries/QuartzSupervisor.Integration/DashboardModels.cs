@@ -1,15 +1,20 @@
 namespace QuartzSupervisor.Integration;
 
-public enum DashboardPermission { View, Operate, Administer, ViewLogs }
+public enum DashboardPermission { View, Operate, Administer, ViewLogs, ViewAudit }
 
 public interface ISchedulerDashboardAccess
 {
     ValueTask<string> AuthorizeAsync(string schedulerName, DashboardPermission permission, CancellationToken ct);
+
+    /// <summary>Existing access providers retain the administrator gate until they explicitly delegate audit access.</summary>
+    ValueTask<string> AuthorizeAuditAsync(string schedulerName, CancellationToken ct)
+        => AuthorizeAsync(schedulerName, DashboardPermission.Administer, ct);
 }
 
 public sealed class SchedulerDashboardOptions
 {
     public DashboardLogOptions Logs { get; set; } = new();
+    public bool LiveUpdates { get; set; } = true;
     public int AuditCapacity { get; set; } = 500;
     public int PageSize { get; set; } = 50;
     public int MaxTimelineItems { get; set; } = 1000;

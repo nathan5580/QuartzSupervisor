@@ -37,7 +37,7 @@ internal sealed class RemoteDirectory(IHttpClientFactory clients, IOptions<Sched
 
     public async ValueTask<bool> SupportsAsync(string key, DashboardPermission permission, CancellationToken ct)
     {
-        if (permission is DashboardPermission.View or DashboardPermission.ViewLogs || Api(key) is not { } api) return true;
+        if (permission is DashboardPermission.View or DashboardPermission.ViewLogs or DashboardPermission.ViewAudit || Api(key) is not { } api) return true;
         if (api.ReadOnly) return false;
         var target = await RequireAsync(api, key, ct).ConfigureAwait(false);
         return !target.ReadOnly && !(target.IsBridge && permission == DashboardPermission.Administer);

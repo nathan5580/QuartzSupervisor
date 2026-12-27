@@ -14,6 +14,18 @@ namespace QuartzSupervisor.Dashboard;
 
 public static class QuartzSupervisorDashboardExtensions
 {
+    /// <summary>Register the dashboard in read-only mode with the host's authentication.</summary>
+    public static IServiceCollection AddQuartzSupervisor(this IServiceCollection services, Action<QuartzSupervisorOptions>? configure = null)
+        => services.AddQuartzSupervisorDashboard(configure);
+
+    public static IServiceCollection AddQuartzSupervisor(this IServiceCollection services, IConfiguration section,
+        Action<QuartzSupervisorOptions>? configure = null) => services.AddQuartzSupervisorDashboard(section, configure);
+
+    public static RazorComponentsEndpointConventionBuilder UseQuartzSupervisor(this WebApplication app) => app.UseQuartzSupervisorDashboard();
+
+    public static RazorComponentsEndpointConventionBuilder MapQuartzSupervisor(this IEndpointRouteBuilder endpoints)
+        => endpoints.MapQuartzSupervisorDashboard();
+
     /// <summary>Load the dashboard section from configuration, then apply code-only settings such as the approved job catalog.</summary>
     public static IServiceCollection AddQuartzSupervisorDashboard(this IServiceCollection services, IConfiguration section,
         Action<QuartzSupervisorOptions>? configure = null)
@@ -32,6 +44,7 @@ public static class QuartzSupervisorDashboardExtensions
         configure?.Invoke(options);
         options.Validate();
         services.AddSingleton(options);
+        if (options.ConfigureHistory is { } history) services.Configure(history);
         foreach (var api in options.Management.Apis.Where(a => a.BaseAddress is not null))
         {
             services.AddHttpClient(api.ClientName, client =>
@@ -48,6 +61,7 @@ public static class QuartzSupervisorDashboardExtensions
 
         services.AddQuartzSupervisorIntegration(management =>
         {
+            management.LiveUpdates = options.Management.LiveUpdates;
             management.PageSize = options.Management.PageSize;
             management.Logs = options.Management.Logs;
             management.AuditCapacity = options.Management.AuditCapacity;
@@ -108,6 +122,7 @@ public static class QuartzSupervisorDashboardExtensions
                 AuthenticationSchemes = string.Join(',', options.AuthenticationSchemes)
             });
         }
+        if (options.Roles is { } roles) dashboard.RequireAuthorization(p => p.RequireRole(roles.All));
         if (options.AccessPolicy is { } policy) dashboard.RequireAuthorization(policy);
         return dashboard;
     }
