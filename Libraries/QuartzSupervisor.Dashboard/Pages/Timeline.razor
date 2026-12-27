@@ -1,30 +1,30 @@
 @page "/timeline"
-<PageTitle>Timeline · @Context.Title</PageTitle>
+<PageTitle>@L["Timeline"] · @Context.Title</PageTitle>
 <LiveRefresh Scheduler="@_scheduler" Refresh="LoadAsync" Enabled="@(!_custom)" />
 <main class="page" id="main-content" tabindex="-1">
     <header class="page-heading">
         <div>
-            <h1>Timeline</h1>
-            <p class="page-description">@_scheduler · @(_data?.Executions.Count ?? 0) observed · @(_data?.Scheduled.Count ?? 0) planned</p>
+            <h1>@L["Timeline"]</h1>
+            <p class="page-description">@_scheduler · @(_data?.Executions.Count ?? 0) @L["observed"] · @(_data?.Scheduled.Count ?? 0) @L["planned"]</p>
         </div>
         <div class="toolbar-actions">
             <button class="button-secondary follow-clock" aria-pressed="@(_follow ? "true" : "false")" @onclick="FollowNow">
-                <DashboardIcon Name="pulse" />@(_follow ? "Following now" : "Follow now")
+                <DashboardIcon Name="pulse" />@(_follow ? L["Following now"] : L["Follow now"])
             </button>
-            <div class="filters view-switch" role="group" aria-label="Timeline view">
-                <button aria-pressed="@(_view == "chart" ? "true" : "false")" @onclick='() => SelectView("chart")'><DashboardIcon Name="timeline" />Chart</button>
-                <button aria-pressed="@(_view == "list" ? "true" : "false")" @onclick='() => SelectView("list")'><DashboardIcon Name="list" />List</button>
+            <div class="filters view-switch" role="group" aria-label="@L["Timeline view"]">
+                <button aria-pressed="@(_view == "chart" ? "true" : "false")" @onclick='() => SelectView("chart")'><DashboardIcon Name="timeline" />@L["Chart"]</button>
+                <button aria-pressed="@(_view == "list" ? "true" : "false")" @onclick='() => SelectView("list")'><DashboardIcon Name="list" />@L["List"]</button>
             </div>
         </div>
     </header>
     <div class="timeline-tools">
         <form class="search-pill" role="search" @onsubmit="ApplySearch" @onsubmit:preventDefault>
             <DashboardIcon Name="search" />
-            <input id="timeline-search" type="search" placeholder="Search jobs or triggers" aria-label="Search jobs or triggers" maxlength="200" @bind="_draftSearch" @bind:event="oninput" @bind:after="SearchAsync" />
+            <input id="timeline-search" type="search" placeholder="@L["Search jobs or triggers"]" aria-label="@L["Search jobs or triggers"]" maxlength="200" @bind="_draftSearch" @bind:event="oninput" @bind:after="SearchAsync" />
         </form>
-        <select id="timeline-zone" aria-label="Display times" @bind="_zone" @bind:after="NavigateFilters"><option value="utc">UTC</option><option value="local">Local time</option></select>
-        <button class="button-secondary" aria-expanded="@(_custom ? "true" : "false")" aria-controls="custom-range" @onclick="ToggleRange"><DashboardIcon Name="calendar" />Dates</button>
-        <div class="filters" role="group" aria-label="Time range">
+        <select id="timeline-zone" aria-label="@L["Display times"]" @bind="_zone" @bind:after="NavigateFilters"><option value="utc">UTC</option><option value="local">@L["Local time"]</option></select>
+        <button class="button-secondary" aria-expanded="@(_custom ? "true" : "false")" aria-controls="custom-range" @onclick="ToggleRange"><DashboardIcon Name="calendar" />@L["Dates"]</button>
+        <div class="filters" role="group" aria-label="@L["Time range"]">
             @foreach (var (minutes, label, title) in _ranges)
             {
                 <button title="@title" aria-pressed="@(Math.Abs((_to - _from).TotalMinutes - minutes) < .001 ? "true" : "false")" @onclick="() => Preset(minutes)">@label</button>
@@ -32,57 +32,57 @@
         </div>
     </div>
     <form class="panel panel-content timeline-dates" id="custom-range" hidden="@(!_custom)" @onsubmit="ApplyFilters" @onsubmit:preventDefault>
-        <div class="form-field"><label for="timeline-from">From (UTC)</label><input id="timeline-from" type="datetime-local" step="any" @bind="_inputFrom" required /></div>
-        <div class="form-field"><label for="timeline-to">To (UTC)</label><input id="timeline-to" type="datetime-local" step="any" @bind="_inputTo" required /></div>
-        <button class="button-primary" type="submit">Apply dates</button>
+        <div class="form-field"><label for="timeline-from">@L["From (UTC)"]</label><input id="timeline-from" type="datetime-local" step="any" @bind="_inputFrom" required /></div>
+        <div class="form-field"><label for="timeline-to">@L["To (UTC)"]</label><input id="timeline-to" type="datetime-local" step="any" @bind="_inputTo" required /></div>
+        <button class="button-primary" type="submit">@L["Apply dates"]</button>
     </form>
-    @if (_error is not null) { <p class="notice notice-error" role="alert">@_error <button class="button-quiet" @onclick="LoadAsync">Retry</button></p> }
-    @if (_loading) { <p role="status">Loading native history and schedules…</p> }
-    else if (_scheduler.Length == 0) { <p class="empty-state">No scheduler is available to your account.</p> }
+    @if (_error is not null) { <p class="notice notice-error" role="alert">@_error <button class="button-quiet" @onclick="LoadAsync">@L["Retry"]</button></p> }
+    @if (_loading) { <p role="status">@L["Loading native history and schedules…"]</p> }
+    else if (_scheduler.Length == 0) { <p class="empty-state">@L["No scheduler is available to your account."]</p> }
     @if (_data is not null)
     {
-        <section class="panel timeline-panel" aria-label="Runs and scheduled occurrences">
+        <section class="panel timeline-panel" aria-label="@L["Runs and scheduled occurrences"]">
             <div class="panel-header">
                 <strong class="timeline-window">@WindowLabel</strong>
-                <div class="timeline-controls" role="group" aria-label="Move or zoom">
-                    <button class="button-quiet" aria-label="Earlier time range" title="Earlier time range" @onclick="() => ChangeRange(1, -.5)">←</button>
-                    <button class="button-quiet" aria-label="Zoom out" title="Zoom out" @onclick="() => ChangeRange(2, 0)">−</button>
-                    <button class="button-quiet" aria-label="Zoom in" title="Zoom in" @onclick="() => ChangeRange(.5, 0)">+</button>
-                    <button class="button-quiet" aria-label="Later time range" title="Later time range" @onclick="() => ChangeRange(1, .5)">→</button>
+                <div class="timeline-controls" role="group" aria-label="@L["Move or zoom"]">
+                    <button class="button-quiet" aria-label="@L["Earlier time range"]" title="@L["Earlier time range"]" @onclick="() => ChangeRange(1, -.5)">←</button>
+                    <button class="button-quiet" aria-label="@L["Zoom out"]" title="@L["Zoom out"]" @onclick="() => ChangeRange(2, 0)">−</button>
+                    <button class="button-quiet" aria-label="@L["Zoom in"]" title="@L["Zoom in"]" @onclick="() => ChangeRange(.5, 0)">+</button>
+                    <button class="button-quiet" aria-label="@L["Later time range"]" title="@L["Later time range"]" @onclick="() => ChangeRange(1, .5)">→</button>
                 </div>
             </div>
-            @if (_data.Truncated || _inventoryTruncated) { <p class="notice">This view reached a data limit. Narrow the time range or filter.</p> }
+            @if (_data.Truncated || _inventoryTruncated) { <p class="notice">@L["This view reached a data limit. Narrow the time range or filter."]</p> }
             @if (_view == "chart" && _chartError is null)
             {
-                <div class="timeline-legend" aria-label="Timeline legend">
-                    <span><i class="timeline-swatch timeline-swatch-completed"></i>Completed</span>
-                    <span><i class="timeline-swatch timeline-swatch-failed"></i>Failed</span>
-                    <span><i class="timeline-swatch timeline-swatch-running"></i>Running</span>
-                    @if (_data.Executions.Any(e => e.Status is "Skipped" or "Cancelled")) { <span><i class="timeline-swatch timeline-swatch-other"></i>Cancelled or skipped</span> }
-                    <span><i class="timeline-swatch timeline-swatch-manual"></i>Manual</span>
-                    <span><i class="timeline-swatch timeline-swatch-scheduled"></i>Planned</span>
-                    <span class="timeline-interaction-hint">Updated @Time(_data.CapturedUtc)</span>
+                <div class="timeline-legend" aria-label="@L["Timeline legend"]">
+                    <span><i class="timeline-swatch timeline-swatch-completed"></i>@L["Completed"]</span>
+                    <span><i class="timeline-swatch timeline-swatch-failed"></i>@L["Failed"]</span>
+                    <span><i class="timeline-swatch timeline-swatch-running"></i>@L["Running"]</span>
+                    @if (_data.Executions.Any(e => e.Status is "Skipped" or "Cancelled")) { <span><i class="timeline-swatch timeline-swatch-other"></i>@L["Cancelled or skipped"]</span> }
+                    <span><i class="timeline-swatch timeline-swatch-manual"></i>@L["Manual"]</span>
+                    <span><i class="timeline-swatch timeline-swatch-scheduled"></i>@L["Planned"]</span>
+                    <span class="timeline-interaction-hint">@L["Updated"] @Time(_data.CapturedUtc)</span>
                 </div>
             }
-            @if (_chartError is not null) { <p class="notice notice-error" role="alert">The chart could not load. Use the accessible list below.</p> }
-            <div class="execution-chart-scroll" hidden="@(_view != "chart" || _chartError is not null)" role="region" aria-label="Execution timeline. Use the accessible list for keyboard navigation." tabindex="0"><div class="execution-chart" @ref="_container"></div></div>
+            @if (_chartError is not null) { <p class="notice notice-error" role="alert">@L["The chart could not load. Use the accessible list below."]</p> }
+            <div class="execution-chart-scroll" hidden="@(_view != "chart" || _chartError is not null)" role="region" aria-label="@L["Execution timeline. Use the accessible list for keyboard navigation."]" tabindex="0"><div class="execution-chart" @ref="_container"></div></div>
             @if (_view == "list" || _chartError is not null)
             {
             <div class="table-scroll">
-                <table class="record-table" role="table"><caption class="sr-only">Executions and scheduled fire times — @(_zone == "local" ? _localZone.Id : "UTC")</caption><thead><tr><th scope="col">Job / trigger</th><th scope="col">Time</th><th scope="col">State</th><th scope="col">Duration / meaning</th></tr></thead><tbody>
+                <table class="record-table" role="table"><caption class="sr-only">Executions and scheduled fire times — @(_zone == "local" ? _localZone.Id : "UTC")</caption><thead><tr><th scope="col">@L["Job / trigger"]</th><th scope="col">@L["Time"]</th><th scope="col">@L["State"]</th><th scope="col">@L["Duration / meaning"]</th></tr></thead><tbody>
                     @foreach (var run in _data.Executions.OrderByDescending(e => e.StartedUtc))
-                    { <tr @key="run.Id"><th scope="row"><a class="entity-link" href="@RunUrl(run)">@run.JobGroup / @run.JobName</a><span class="sub-cell">@run.TriggerGroup / @run.TriggerName</span></th><td data-label="Time">@Time(run.StartedUtc)</td><td data-label="State"><span class="status-badge" data-state="@run.Status">@run.Status</span> @(run.IsManualRun ? "Manual" : "")</td><td data-label="Duration">@Duration(run)</td></tr> }
+                    { <tr @key="run.Id"><th scope="row"><a class="entity-link" href="@RunUrl(run)">@run.JobGroup / @run.JobName</a><span class="sub-cell">@run.TriggerGroup / @run.TriggerName</span></th><td data-label="@L["Time"]">@Time(run.StartedUtc)</td><td data-label="@L["State"]"><span class="status-badge" data-state="@run.Status">@L[run.Status]</span> @(run.IsManualRun ? L["Manual"] : "")</td><td data-label="@L["Duration"]">@Duration(run)</td></tr> }
                     @foreach (var planned in _data.Scheduled.OrderBy(e => e.FireUtc))
-                    { <tr @key="planned.Id"><th scope="row"><a class="entity-link" href="@EntityUrl("trigger", planned.TriggerGroup, planned.TriggerName)">@planned.TriggerGroup / @planned.TriggerName</a><span class="sub-cell">@planned.JobGroup / @planned.JobName</span></th><td data-label="Time">@Time(planned.FireUtc)</td><td data-label="State">Scheduled · @planned.State</td><td data-label="Meaning">Forecast only</td></tr> }
+                    { <tr @key="planned.Id"><th scope="row"><a class="entity-link" href="@EntityUrl("trigger", planned.TriggerGroup, planned.TriggerName)">@planned.TriggerGroup / @planned.TriggerName</a><span class="sub-cell">@planned.JobGroup / @planned.JobName</span></th><td data-label="@L["Time"]">@Time(planned.FireUtc)</td><td data-label="@L["State"]">@L["Scheduled"] · @L[planned.State]</td><td data-label="@L["Meaning"]">@L["Forecast only"]</td></tr> }
                     @foreach (var job in VisibleJobs().Where(j => !_data.Executions.Any(e => e.JobGroup == j.Group && e.JobName == j.Name) && !_data.Scheduled.Any(e => e.JobGroup == j.Group && e.JobName == j.Name)))
-                    { <tr @key="(job.Group, job.Name)"><th scope="row"><a class="entity-link" href="@EntityUrl("job", job.Group, job.Name)">@job.Group / @job.Name</a></th><td data-label="Time">—</td><td data-label="State">No events in this range</td><td data-label="Meaning">No recorded run</td></tr> }
+                    { <tr @key="(job.Group, job.Name)"><th scope="row"><a class="entity-link" href="@EntityUrl("job", job.Group, job.Name)">@job.Group / @job.Name</a></th><td data-label="@L["Time"]">—</td><td data-label="@L["State"]">@L["No events in this range"]</td><td data-label="@L["Meaning"]">@L["No recorded run"]</td></tr> }
                 </tbody></table>
-                @if (!VisibleJobs().Any()) { <p class="empty-state">No matching jobs or events in the available data.</p> }
+                @if (!VisibleJobs().Any()) { <p class="empty-state">@L["No matching jobs or events in the available data."]</p> }
             </div>
             }
-            <details class="panel-content"><summary>About this view</summary>
+            <details class="panel-content"><summary>@L["About this view"]</summary>
                 <p class="help-text">@_data.Coverage @Updates.GetFreshness(_scheduler).Message</p>
-                <p class="help-text">Bars show observed durations. Dots mark short runs. Diamonds mark planned fire times. The forecast excludes paused and calendar-excluded firings.</p>
+                <p class="help-text">@L["Bars show observed durations. Dots mark short runs. Diamonds mark planned fire times. The forecast excludes paused and calendar-excluded firings."]</p>
                 <p class="help-text">Expand a job lane for its triggers. Click a run or marker to inspect it. Use the list for keyboard navigation. The client clock pauses offscreen and with reduced motion.</p>
                 <p class="help-text">Inventory and forecasts are bounded by the host's timeline limit. Lanes with observed runs stay visible. Narrow the filter or range when this limit is reached.</p>
             </details>

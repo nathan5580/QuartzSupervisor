@@ -79,6 +79,29 @@ public sealed class SchedulerDashboardManagementTests : IAsyncLifetime
         await Assert.ThrowsAsync<TimeZoneNotFoundException>(() => queries.PreviewTriggerAsync(scheduler.SchedulerName, initial.Definition, _ct));
     }
     [Fact]
+    public async Task Preview_compares_only_other_active_schedules_and_honors_their_exclusions()
+    {
+        await Create();
+        var name = scheduler.SchedulerName;
+        var calendar = new CalendarDefinition { Name = "week", Kind = "Weekly", TimeZoneId = "Europe/Paris", ExcludedDays = [DayOfWeek.Saturday, DayOfWeek.Sunday] };
+        await commands.SaveCalendarAsync(name, calendar, false, _ct);
+        var other = Trigger("other");
+        other.CalendarName = calendar.Name;
+        await commands.SaveTriggerAsync(name, other, false, _ct);
+        var tx = Trigger();
+        await commands.SaveTriggerAsync(name, tx, false, _ct);
+        await commands.SaveTriggerAsync(name, Trigger("paused"), false, _ct);
+        await commands.PauseTriggerAsync(name, "DEFAULT", "paused", _ct);
+        var times = await queries.PreviewTriggerAsync(name, tx, _ct);
+        var report = await queries.CompareTriggerAsync(name, tx, times, _ct);
+        Assert.NotNull(report);
+        Assert.False(report.Partial);
+        Assert.Equal(1, report.CheckedTriggers);
+        Assert.All(report.Conflicts, c => Assert.Equal("other", c.TriggerName));
+        Assert.Equal(times.Where(t => t.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday)), report.Conflicts.Select(c => c.FireUtc));
+        await Assert.ThrowsAsync<ArgumentException>(() => queries.CompareTriggerAsync(name, tx, [.. times, times[0]], _ct));
+    }
+    [Fact]
     public async Task Calendar_preview_excludes_days_and_references_prevent_deletion()
     {
         await Create();

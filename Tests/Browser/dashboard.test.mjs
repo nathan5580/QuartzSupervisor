@@ -233,6 +233,78 @@ test("read-only browser never offers writes or a disabled event log", { timeout:
     assert.equal(await page.getByText("Create job").count(), 0);
 });
 
+test("per-profile languages, theme and compact view work behind a host prefix", { timeout: 60000 }, async t => {
+    const server = await start(t, embedded, {
+        ASPNETCORE_ENVIRONMENT: "Development",
+        Dashboard__PathBase: "/portal",
+        Dashboard__Branding__Title: "Production",
+        Dashboard__Branding__Logo: "/_content/QuartzSupervisor/quartz-mark.svg",
+        Dashboard__Branding__PrimaryColor: "#FFAA66",
+        Dashboard__Branding__Language: "fr",
+        Dashboard__Branding__Links__Help: "/help",
+        Dashboard__Branding__ShowPoweredBy: "false"
+    });
+    const page = await open(t, server + "/portal/quartz-supervisor/", { viewport: { width: 375, height: 812 } });
+    assert.equal(await page.locator("html").getAttribute("lang"), "fr");
+    assert.equal(await page.locator(".brand-name").innerText(), "Production");
+    assert.equal(await page.locator(".brand-symbol").getAttribute("src"), "/portal/_content/QuartzSupervisor/quartz-mark.svg");
+    assert.equal(await page.locator(".primary-nav .active").innerText(), "Accueil");
+    await page.getByRole("link", { name: "Tâches", exact: true }).click();
+    await page.locator("#jobs-state").selectOption("Paused");
+    await page.waitForURL(/state=Paused/);
+    await page.locator("#open-display").click();
+    assert.equal(await page.locator("#qs-display nav a").count(), 1);
+    assert.equal(await page.locator("#qs-display nav a").getAttribute("href"), "/portal/help");
+    await page.locator("#display-density").selectOption("compact");
+    await page.locator("#display-theme").selectOption("system");
+    await page.locator("#display-apply").click();
+    for (const language of ["de", "lb", "en", "fr"]) {
+        await page.locator("#open-display").click();
+        await page.locator("#display-language").selectOption(language);
+        await page.locator("#language-note").waitFor();
+        await page.locator("#display-apply").click();
+        await page.locator('html[lang="' + language + '"] .app-shell[data-interactive="true"]').waitFor();
+        assert.equal(await page.locator("#jobs-state").inputValue(), "Paused");
+        assert.equal(await page.locator("html").getAttribute("data-density"), "compact");
+        assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+});
+
+test("visual cron builder keeps custom expressions and compares live schedules", { timeout: 60000 }, async t => {
+    const server = await start(t, embedded, { ASPNETCORE_ENVIRONMENT: "Development" });
+    const root = server + "/quartz-supervisor/";
+    const page = await open(t, root);
+    await page.goto(root + "trigger?create=true&jobGroup=reports&jobName=daily-summary");
+    await page.locator('.app-shell[data-interactive="true"]').waitFor();
+    await page.locator("#trigger-name").fill("test-cron");
+    const pattern = page.locator("#cron-pattern");
+    const raw = page.locator("#trigger-cron");
+    await pattern.selectOption("LastWeekday");
+    await page.locator("#cron-clock").fill("08:45");
+    await page.locator("#cron-clock").blur();
+    await page.waitForFunction(() => document.getElementById("trigger-cron").value === "0 45 8 LW * ?");
+    await pattern.selectOption("Weekly");
+    await page.locator(".cron-days button").nth(1).click();
+    await page.waitForFunction(() => document.getElementById("trigger-cron").value === "0 45 8 ? * MON,WED,THU,FRI");
+    await page.locator("#trigger-zone").fill("Europe/Luxembourg");
+    await page.locator("#trigger-zone").blur();
+    await raw.fill("0 10 8 ? * MON#1");
+    await page.locator("#trigger-name").focus();
+    assert.equal(await raw.inputValue(), "0 10 8 ? * MON#1");
+    await page.getByRole("button", { name: "Preview next 10 and review" }).click();
+    await page.locator(".preview-list li strong").first().waitFor();
+    assert.equal(await page.locator(".preview-list li").count(), 10);
+    await page.locator(".preview-list .overlap").first().waitFor();
+    assert.match(await page.locator(".preview-list").innerText(), /report-every-minute/);
+    await page.getByRole("button", { name: "Back to editing" }).click();
+    assert.equal(await raw.inputValue(), "0 10 8 ? * MON#1");
+    await raw.fill("invalid");
+    await page.locator(".cron-error").waitFor();
+    await page.setViewportSize({ width: 360, height: 800 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+});
+
 test("configure, run, cancel and remove an isolated job and its reviewed schedule", { timeout: 90000 }, async t => {
     const server = await start(t, embedded, { ASPNETCORE_ENVIRONMENT: "Development" });
     const page = await open(t, server + "/quartz-supervisor/");

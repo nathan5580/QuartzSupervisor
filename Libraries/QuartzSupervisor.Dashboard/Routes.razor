@@ -20,7 +20,7 @@ else
     </Found>
     <NotFound>
         <LayoutView Layout="typeof(DashboardLayout)">
-            <main><h1>Page not found</h1><p><a href="@Dashboard.Url()">Return to overview</a></p></main>
+            <main><h1>@L["Page not found"]</h1><p><a href="@Dashboard.Url()">@L["Return to overview"]</a></p></main>
         </LayoutView>
     </NotFound>
 </Router>

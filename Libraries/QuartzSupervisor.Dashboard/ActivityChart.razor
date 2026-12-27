@@ -8,43 +8,43 @@
 @if (_series is { } chart)
 {
     var buckets = chart.Fit(_capacity);
-    var percentile = chart.UsesBucketPeak ? "peak p95" : "p95";
+    var percentile = chart.UsesBucketPeak ? L["peak p95"] : "p95";
     var max = _duration ? Math.Max(1d, buckets.Max(b => b.P95 ?? 0)) : Math.Max(1, buckets.Max(b => b.Count));
-    <section class="trend" aria-label="Execution trends" aria-busy="@(_loading ? "true" : "false")">
+    <section class="trend" aria-label="@L["Execution trends"]" aria-busy="@(_loading ? "true" : "false")">
         <div class="trend-heading">
-            <div class="metrics" role="group" aria-label="Chart metric">
+            <div class="metrics" role="group" aria-label="@L["Chart metric"]">
                 <button aria-pressed="@Pressed(!_duration)" @onclick="() => _duration = false">
-                    <strong>@chart.Total@(_partial ? "+" : "")</strong> runs
+                    <strong>@chart.Total@(_partial ? "+" : "")</strong> @L.Amount("runs", chart.Total)
                 </button>
-                <button aria-pressed="@Pressed(_duration)" @onclick="() => _duration = true" title="@(chart.UsesBucketPeak ? "Highest bucket p95 in this window" : "95th percentile of completed run durations")">
+                <button aria-pressed="@Pressed(_duration)" @onclick="() => _duration = true" title="@(chart.UsesBucketPeak ? L["Highest bucket p95 in this window"] : "95th percentile of completed run durations")">
                     <strong>@Duration(chart.P95)</strong> @percentile
                 </button>
             </div>
             <div class="trend-legend">
-                @if (_duration) { <span class="latency">@percentile duration</span> }
+                @if (_duration) { <span class="latency">@percentile @L["duration"]</span> }
                 else
                 {
-                    <span class="succeeded">@chart.Completed completed</span>
-                    <span class="unsuccessful">@chart.Failed failed</span>
-                    @if (chart.Other > 0) { <span class="other-results">@chart.Other cancelled or skipped</span> }
-                    <span class="in-flight">@chart.Running running</span>
+                    <span class="succeeded">@chart.Completed @L.Amount("completed", chart.Completed)</span>
+                    <span class="unsuccessful">@chart.Failed @L.Amount("failed", chart.Failed)</span>
+                    @if (chart.Other > 0) { <span class="other-results">@chart.Other @L["cancelled or skipped"]</span> }
+                    <span class="in-flight">@chart.Running @L["running"]</span>
                 }
             </div>
-            <div class="filters" role="group" aria-label="Chart period">
+            <div class="filters" role="group" aria-label="@L["Chart period"]">
                 @foreach (var (value, label) in _periods)
                 {
                     <button aria-pressed="@Pressed(value == _minutes)" @onclick="() => ChangePeriod(value)">@label</button>
                 }
             </div>
         </div>
-        <div class="trend-plot" @ref="_plot" role="group" aria-label="@(_duration ? $"{percentile} duration by start time" : "Runs by start time and outcome")">
+        <div class="trend-plot" @ref="_plot" role="group" aria-label="@(_duration ? L.Format("{0} duration by start time", percentile) : L["Runs by start time and outcome"])">
             @for (int i = 0; i < buckets.Length; i++)
             {
                 var bucket = buckets[i];
-                var text = $"{Clock(bucket.Start)} – {Clock(bucket.End)} UTC · {bucket.Completed} completed · {bucket.Failed} failed · {bucket.Running} running · {percentile} {Duration(bucket.P95)}";
-                if (bucket.Other > 0) text += $" · {bucket.Other} cancelled or skipped";
+                var text = $"{Clock(bucket.Start)} – {Clock(bucket.End)} UTC · {bucket.Completed} {L["completed"]} · {bucket.Failed} {L["failed"]} · {bucket.Running} {L["running"]} · {percentile} {Duration(bucket.P95)}";
+                if (bucket.Other > 0) text += $" · {bucket.Other} {L["cancelled or skipped"]}";
                 var position = i < buckets.Length / 3 ? "start" : i >= buckets.Length * 2 / 3 ? "end" : "center";
-                <a class="trend-slot" href="@Timeline(bucket)" tabindex="@(bucket.Count == 0 ? "-1" : null)" aria-label="@($"Open timeline for {text}")"
+                <a class="trend-slot" href="@Timeline(bucket)" tabindex="@(bucket.Count == 0 ? "-1" : null)" aria-label="@(L.Format("Open timeline for {0}", text))"
                    data-position="@position">
                     <span class="stack">
                         @if (_duration)
@@ -66,7 +66,7 @@
         <div class="trend-axis"><span>@Clock(chart.Start)</span><span>@Clock(chart.Start.AddMinutes(_loadedMinutes / 2d))</span><span>@Clock(chart.End) UTC</span></div>
         @if (_partial || _unavailable)
         {
-            <p class="help-text" role="status">@(_unavailable ? "History unavailable. Only current runs are shown." : "Showing the most recent runs within the host’s history limit.")</p>
+            <p class="help-text" role="status">@(_unavailable ? L["History unavailable. Only current runs are shown."] : L["Showing the most recent runs within the host’s history limit."])</p>
         }
     </section>
 }

@@ -85,10 +85,11 @@
       receivedAt = performance.now();
     }
     const seconds = Math.ceil((Number(countdown.dataset.nextFire) - capture - performance.now() + receivedAt) / 1000);
-    const text = seconds <= 0 ? "Due" : seconds < 60 ? "In " + seconds + "s" :
-      seconds < 3600 ? "In " + Math.floor(seconds / 60) + "m " + seconds % 60 + "s" :
-      seconds < 86400 ? "In " + Math.floor(seconds / 3600) + "h " + Math.floor(seconds % 3600 / 60) + "m" :
-      "In " + Math.floor(seconds / 86400) + "d";
+    const prefix = countdown.dataset.in + " ";
+    const text = seconds <= 0 ? countdown.dataset.due : seconds < 60 ? prefix + seconds + "s" :
+      seconds < 3600 ? prefix + Math.floor(seconds / 60) + "m " + seconds % 60 + "s" :
+      seconds < 86400 ? prefix + Math.floor(seconds / 3600) + "h " + Math.floor(seconds % 3600 / 60) + "m" :
+      prefix + Math.floor(seconds / 86400) + "d";
     if (countdown.textContent !== text) countdown.textContent = text;
   }
   window.setInterval(tick, 1000);

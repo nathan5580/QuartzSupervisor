@@ -44,6 +44,9 @@ public sealed class DashboardContext
     internal bool AlertsEnabled => _options.Management.Alerts.Enabled;
     internal ArchiveOptions Archive => _options.Management.Archive;
     public string Title => _options.Title;
+    internal DashboardBranding Brand => _options.Appearance;
+    internal string BrandPath(string? path) => path is null ? Asset("quartz-mark.svg") :
+        path.StartsWith('/') ? _applicationPath + path : path;
     public IReadOnlyList<SchedulerSummary> Schedulers { get; private set; } = [];
     public SchedulerSummary? Selected => Schedulers.FirstOrDefault(x => x.Name == SchedulerName && !x.IsEndpoint);
     public bool ReadOnly => _options.ReadOnly || Selected?.ReadOnly == true;

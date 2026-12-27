@@ -1,0 +1,54 @@
+@inject DashboardContext Context
+
+<dialog id="qs-display" aria-labelledby="qs-display-title">
+    <form method="dialog" class="display-form">
+        <header>
+            <h2 id="qs-display-title">@L["Display settings"]</h2>
+            <button type="submit" class="icon-button" aria-label="@L["Close"]" autofocus>×</button>
+        </header>
+        <div>
+            <label for="display-theme">@L["Theme"]</label>
+            <select id="display-theme">
+                <option value="system">@L["System"]</option>
+                <option value="light">@L["Light"]</option>
+                <option value="dark">@L["Dark"]</option>
+            </select>
+        </div>
+        <div>
+            <label for="display-density">@L["Density"]</label>
+            <select id="display-density">
+                <option value="standard">@L["Comfortable"]</option>
+                <option value="compact">@L["Compact"]</option>
+            </select>
+        </div>
+        <div>
+            <label for="display-language">@L["Language"]</label>
+            <select id="display-language">
+                <option value="en" lang="en">English</option>
+                <option value="fr" lang="fr">Français</option>
+                <option value="de" lang="de">Deutsch</option>
+                <option value="lb" lang="lb">Lëtzebuergesch</option>
+            </select>
+        </div>
+        <p id="language-note" hidden>@L["Changing the language reloads this page. Unsaved fields will be lost."]</p>
+        <p id="display-error" role="status" hidden>@L["This browser blocked the preference."]</p>
+        <footer>
+            <button class="button-secondary" id="qs-fullscreen" type="button" hidden
+                    data-enter="@L["Full screen"]" data-leave="@L["Exit full screen"]"></button>
+            <button type="submit" class="button-primary" id="display-apply">@L["Done"]</button>
+        </footer>
+        @if (Context.Brand.Links.Count > 0 || Context.Brand.ShowPoweredBy)
+        {
+            <nav aria-label="@L["Application links"]">
+                @foreach (var link in Context.Brand.Links)
+                {
+                    <a href="@Context.BrandPath(link.Value)" target="_blank" rel="noopener noreferrer">@link.Key</a>
+                }
+                @if (Context.Brand.ShowPoweredBy)
+                {
+                    <a href="https://github.com/nathan5580/QuartzSupervisor" target="_blank" rel="noopener noreferrer">Quartz Supervisor ↗</a>
+                }
+            </nav>
+        }
+    </form>
+</dialog>

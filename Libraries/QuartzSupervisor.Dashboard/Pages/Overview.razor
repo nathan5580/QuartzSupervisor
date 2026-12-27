@@ -1,7 +1,7 @@
 @page "/"
 @page "/overview"
 @page "/schedulers"
-<PageTitle>@(Context.ShowDirectory ? "Schedulers" : "Overview") · @Context.Title</PageTitle>
+<PageTitle>@(Context.ShowDirectory ? L["Schedulers"] : L["Overview"]) · @Context.Title</PageTitle>
 @if (Context.ShowDirectory)
 {
     <SchedulerList />
@@ -16,7 +16,7 @@ else
                     <h1>@(Context.Selected?.NativeName ?? _scheduler)</h1>
                     @if (_overview is not null)
                     {
-                        <span class="status-badge" data-state="@_overview.Scheduler.Status"><span class="health-dot"></span>@_overview.Scheduler.Status</span>
+                        <span class="status-badge" data-state="@_overview.Scheduler.Status"><span class="health-dot"></span>@L[_overview.Scheduler.Status]</span>
                     }
                 </div>
                 @if (_overview is not null)
@@ -30,28 +30,28 @@ else
                         <a href="@Context.Url("triggers")">@Count(_overview.TriggerCount, "trigger")</a>
                         @{ var channel = Updates.GetFreshness(_scheduler).Mode; }
                         <span class="live-label" data-mode="@channel" title="@ChannelDescription(channel)">
-                            @(channel is "local" or "remote" ? "Live" : "Polling") · @Clock(_captured) UTC
+                            @(channel is "local" or "remote" ? L["Live"] : L["Polling"]) · @Clock(_captured) UTC
                         </span>
                     </div>
                 }
             </div>
             <div class="toolbar-actions">
-                <button class="button-secondary button-icon" aria-label="Refresh overview" title="Refresh overview" disabled="@_acting" @onclick="RetryAsync"><DashboardIcon Name="refresh" /></button>
+                <button class="button-secondary button-icon" aria-label="@L["Refresh overview"]" title="@L["Refresh overview"]" disabled="@_acting" @onclick="RetryAsync"><DashboardIcon Name="refresh" /></button>
                 @if (_canOperate && _overview?.Scheduler.Status is "Running" or "Standby" or "Created")
                 {
                     var active = _overview.Scheduler.Status == "Running";
-                    <button class="@(active ? "button-secondary" : "button-primary")" disabled="@_acting" title="@(active ? "Put scheduler on standby" : "Start scheduler")" @onclick="ChangeStatusAsync">
-                        <DashboardIcon Name="@(active ? "pause" : "play")" /><span>@(active ? "Standby" : "Start scheduler")</span>
+                    <button class="@(active ? "button-secondary" : "button-primary")" disabled="@_acting" title="@(active ? L["Put scheduler on standby"] : L["Start scheduler"])" @onclick="ChangeStatusAsync">
+                        <DashboardIcon Name="@(active ? "pause" : "play")" /><span>@(active ? L["Standby"] : L["Start scheduler"])</span>
                     </button>
                 }
             </div>
         </header>
         @if (_error is not null)
         {
-            <p class="notice notice-error" role="alert">@_error <button class="button-quiet" @onclick="RetryAsync">Retry</button></p>
+            <p class="notice notice-error" role="alert">@_error <button class="button-quiet" @onclick="RetryAsync">@L["Retry"]</button></p>
         }
         @if (_message is not null) { <p class="notice notice-success" role="status">@_message</p> }
-        @if (_loading) { <p role="status">Loading scheduler…</p> }
+        @if (_loading) { <p role="status">@L["Loading scheduler…"]</p> }
         @if (_overview is not null)
         {
             var next = _overview.UpcomingTriggers.FirstOrDefault();
@@ -66,45 +66,45 @@ else
             <div class="overview-grid">
                 <section class="next-poster" aria-labelledby="next-heading">
                     <div class="poster-header">
-                        <h2 id="next-heading"><DashboardIcon Name="time" />Next scheduled run</h2>
+                        <h2 id="next-heading"><DashboardIcon Name="time" />@L["Next scheduled run"]</h2>
                         @if (fire is { } day) { <span>@Day(day) · UTC</span> }
                     </div>
                     @if (fire is { } time && next is not null)
                     {
                         <div class="poster-clock">
                             <time datetime="@time.ToString("O")" title="@Time(time)">@Clock(time)</time>
-                            <span class="countdown" data-next-fire="@time.ToUnixTimeMilliseconds()" data-captured="@_captured.ToUnixTimeMilliseconds()">@Countdown(time)</span>
+                            <span class="countdown" data-due="@L["Due"]" data-in="@L["In"]" data-next-fire="@time.ToUnixTimeMilliseconds()" data-captured="@_captured.ToUnixTimeMilliseconds()">@Countdown(time)</span>
                         </div>
                         <div class="poster-detail">
                             <a class="poster-job" href="@EntityUrl("job", next.JobGroup, next.JobName)" title="@next.JobGroup / @next.JobName">
                                 <span>@next.JobName</span><DashboardIcon Name="next" />
                             </a>
                             <a class="poster-trigger" href="@EntityUrl("trigger", next.Group, next.Name)" title="@next.Group / @next.Name">
-                                <DashboardIcon Name="calendar" /><span>@(next.IsManualRun ? "Manual run" : next.Name)</span>
+                                <DashboardIcon Name="calendar" /><span>@(next.IsManualRun ? L["Manual run"] : next.Name)</span>
                             </a>
                         </div>
                     }
                     else
                     {
-                        <strong class="poster-empty">@(!active ? _overview.Scheduler.Status == "Standby" ? "On standby" : "Not running" : "No runs scheduled")</strong>
-                        <a class="poster-job" href="@Context.Url("triggers")">View triggers <DashboardIcon Name="next" /></a>
+                        <strong class="poster-empty">@(!active ? _overview.Scheduler.Status == "Standby" ? L["On standby"] : L["Not running"] : L["No runs scheduled"])</strong>
+                        <a class="poster-job" href="@Context.Url("triggers")">@L["View triggers"] <DashboardIcon Name="next" /></a>
                     }
                 </section>
                 <section class="schedule-list" aria-labelledby="upcoming-heading">
                     <div class="section-title">
-                        <h2 id="upcoming-heading">@(active ? "Up next" : "Scheduled triggers")</h2>
-                        <a class="text-action" href="@Context.Url("triggers")">All triggers <DashboardIcon Name="next" /></a>
+                        <h2 id="upcoming-heading">@(active ? L["Up next"] : L["Scheduled triggers"])</h2>
+                        <a class="text-action" href="@Context.Url("triggers")">@L["All triggers"] <DashboardIcon Name="next" /></a>
                     </div>
                     @if (upcoming.Length == 0)
                     {
-                        <div class="quiet-empty"><DashboardIcon Name="calendar" /><p>No other triggers scheduled.</p></div>
+                        <div class="quiet-empty"><DashboardIcon Name="calendar" /><p>@L["No other triggers scheduled."]</p></div>
                     }
                     @for (var index = 0; index < upcoming.Length; index++)
                     {
                         var trigger = upcoming[index];
                         <a class="signal-row" @key="(trigger.Group, trigger.Name)" href="@EntityUrl("trigger", trigger.Group, trigger.Name)">
                             <span class="signal-icon tone-@(index % 4)"><DashboardIcon Name="@(trigger.IsManualRun ? "play" : "calendar")" /></span>
-                            <span class="row-title"><strong>@trigger.JobName</strong><small>@(trigger.IsManualRun ? "Manual run" : trigger.Name)</small></span>
+                            <span class="row-title"><strong>@trigger.JobName</strong><small>@(trigger.IsManualRun ? L["Manual run"] : trigger.Name)</small></span>
                             <span class="row-time"><strong>@Clock(trigger.NextFireTimeUtc)</strong><small>@Day(trigger.NextFireTimeUtc) UTC</small></span>
                         </a>
                     }
@@ -112,18 +112,18 @@ else
             </div>
             <section class="activity" aria-labelledby="activity-heading">
                 <div class="section-title">
-                    <h2 id="activity-heading">Activity</h2>
+                    <h2 id="activity-heading">@L["Activity"]</h2>
                     <div class="analysis-links">
-                        @if (Context.ArchiveAvailable) { <a class="text-action" href="@Context.Url("archive")">Archive</a> }
-                        <a class="text-action" href="@Context.Url("insights")"><DashboardIcon Name="pulse" />Insights</a>
-                        <a class="text-action" href="@Context.Url("timeline")"><DashboardIcon Name="timeline" />Open timeline <DashboardIcon Name="next" /></a>
+                        @if (Context.ArchiveAvailable) { <a class="text-action" href="@Context.Url("archive")">@L["Archive"]</a> }
+                        <a class="text-action" href="@Context.Url("insights")"><DashboardIcon Name="pulse" />@L["Insights"]</a>
+                        <a class="text-action" href="@Context.Url("timeline")"><DashboardIcon Name="timeline" />@L["Open timeline"] <DashboardIcon Name="next" /></a>
                     </div>
                 </div>
                 <ActivityChart Scheduler="@_scheduler" Captured="_captured" Recent="_recent" Running="_running" />
-                <div class="filters" role="group" aria-label="Filter activity">
-                    <button aria-pressed="@Pressed(0)" @onclick="() => Filter(0)">Recent</button>
-                    <button aria-pressed="@Pressed(1)" @onclick="() => Filter(1)">Running <b>@_running.Count</b></button>
-                    <button aria-pressed="@Pressed(2)" @onclick="() => Filter(2)">Failed in 24h <b class="@(_failures?.Page.Items.Count > 0 ? "failed-count" : "")">@FailureCount</b></button>
+                <div class="filters" role="group" aria-label="@L["Filter activity"]">
+                    <button aria-pressed="@Pressed(0)" @onclick="() => Filter(0)">@L["Recent"]</button>
+                    <button aria-pressed="@Pressed(1)" @onclick="() => Filter(1)">@L["Running"] <b>@_running.Count</b></button>
+                    <button aria-pressed="@Pressed(2)" @onclick="() => Filter(2)">@L["Failed in 24h"] <b class="@(_failures?.Page.Items.Count > 0 ? "failed-count" : "")">@FailureCount</b></button>
                 </div>
                 @if (_recent?.Available == false && _filter != 1)
                 {
@@ -133,7 +133,7 @@ else
                 {
                     <div class="quiet-empty">
                         <DashboardIcon Name="pulse" />
-                        <p>@(_filter == 1 ? "No jobs are running." : _recent?.Available != true ? "Execution history is unavailable." : _filter == 2 ? "No failures in the available history for this period." : "No executions recorded yet.")</p>
+                        <p>@(_filter == 1 ? L["No jobs are running."] : _recent?.Available != true ? L["Execution history is unavailable."] : _filter == 2 ? L["No failures in the available history for this period."] : L["No executions recorded yet."])</p>
                     </div>
                 }
                 else
@@ -146,11 +146,11 @@ else
                             <a class="run-row" data-state="@state" href="@RunUrl(run)" @key="run.Id">
                                 <span class="run-symbol"><DashboardIcon Name="@(live ? "pulse" : run.IsError ? "error" : run.Status == "Completed" ? "check" : "pause")" /></span>
                                 <span class="row-title"><strong>@run.JobName</strong><small>@run.JobGroup</small></span>
-                                <span class="run-state">@state</span>
+                                <span class="run-state">@L[state]</span>
                                 <span class="run-duration">
                                     @if (live && run.Progress is { } progress)
                                     {
-                                        <span class="capacity" role="progressbar" aria-label="Progress" aria-valuenow="@progress"><span style="width: @(Math.Clamp(progress, 0, 100))%"></span></span>
+                                        <span class="capacity" role="progressbar" aria-label="@L["Progress"]" aria-valuenow="@progress"><span style="width: @(Math.Clamp(progress, 0, 100))%"></span></span>
                                         <span>@progress%</span>
                                     }
                                     else { @Duration(run) }
@@ -160,9 +160,9 @@ else
                             </a>
                         }
                     </div>
-                    @if (TotalActivity > _take) { <button class="button-secondary show-more" @onclick="() => _take += 8">Show more</button> }
+                    @if (TotalActivity > _take) { <button class="button-secondary show-more" @onclick="() => _take += 8">@L["Show more"]</button> }
                     else if (_filter != 1 && (_filter == 2 ? _failures : _recent)?.Page.HasMore == true)
-                    { <p class="help-text">Open the timeline to browse an earlier period.</p> }
+                    { <p class="help-text">@L["Open the timeline to browse an earlier period."]</p> }
                 }
             </section>
         }

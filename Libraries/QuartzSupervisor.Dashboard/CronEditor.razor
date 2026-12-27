@@ -1,0 +1,160 @@
+@using System.Globalization
+@using Quartz
+
+<div class="full-width cron-editor">
+    <div class="cron-fields">
+        <div class="form-field">
+            <label for="cron-pattern">@L["Repeat"]</label>
+            <select id="cron-pattern" value="@_pattern.Mode" @onchange="ChooseMode">
+                @foreach (var mode in Enum.GetValues<CronMode>()) { <option value="@mode">@L[Label(mode)]</option> }
+            </select>
+        </div>
+        @if (_pattern.UsesStep)
+        {
+            <div class="form-field">
+                <label for="cron-step">@L["Every"]</label>
+                <select id="cron-step" value="@_pattern.Step" @onchange="e => Apply(_pattern with { Step = Number(e) })">
+                    @for (int i = 1; i <= _pattern.MaximumStep; i++) { <option value="@i">@i</option> }
+                </select>
+            </div>
+        }
+        @if (_pattern.Mode == CronMode.Hours)
+        {
+            <div class="form-field">
+                <label for="cron-minute">@L["At minute"]</label>
+                <select id="cron-minute" value="@_pattern.Minute" @onchange="e => Apply(_pattern with { Minute = Number(e) })">
+                    @for (int i = 0; i < 60; i++) { <option value="@i">@i.ToString("00")</option> }
+                </select>
+            </div>
+        }
+        @if (_pattern.Mode == CronMode.Monthly)
+        {
+            <div class="form-field">
+                <label for="cron-day">@L["Day of month"]</label>
+                <select id="cron-day" value="@_pattern.Day" @onchange="e => Apply(_pattern with { Day = Number(e) })">
+                    @for (int i = 1; i <= 31; i++) { <option value="@i">@i</option> }
+                </select>
+            </div>
+        }
+        @if (!_pattern.UsesStep && _pattern.Mode != CronMode.Advanced)
+        {
+            <div class="form-field">
+                <label for="cron-clock">@L["At local time"]</label>
+                <input type="time" value="@_pattern.Clock" id="cron-clock" @onchange="ChangeTime" required />
+            </div>
+        }
+    </div>
+    @if (_pattern.Mode == CronMode.Weekly)
+    {
+        <div class="cron-days" role="group" aria-label="@L["Days of the week"]">
+            @for (int i = 0; i < 7; i++)
+            {
+                var bit = 1 << i;
+                <button type="button" aria-pressed="@((_pattern.Days & bit) != 0 ? "true" : "false")"
+                    disabled="@(_pattern.Days == bit)" @onclick="() => Apply(_pattern with { Days = _pattern.Days ^ bit })">@L[CronPattern.Week[i]]</button>
+            }
+        </div>
+    }
+    <div class="cron-entry">
+        <div class="form-field">
+            <label for="trigger-cron">@L["Quartz cron expression"]</label>
+            <input id="trigger-cron" class="mono" value="@Draft.CronExpression" @oninput="ChangeText" required maxlength="200" aria-describedby="cron-help" />
+        </div>
+        <div class="form-field">
+            <label for="trigger-zone">@L["Time zone"]</label>
+            <input id="trigger-zone" @bind="Draft.TimeZoneId" @bind:after="Compute" list="trigger-timezones" required maxlength="200" />
+            <datalist id="trigger-timezones">@foreach (var zone in _timeZones) { <option value="@zone"></option> }</datalist>
+        </div>
+    </div>
+    <div class="cron-reading" role="status" id="cron-help">
+        @if (_error is not null) { <span class="cron-error">@L[_error]</span> }
+        else
+        {
+            <strong>@_reading</strong>
+            <span>@L["Next by pattern"] · @_next?.ToString("ddd dd MMM yyyy HH:mm:ss zzz", L.Culture)</span>
+            @if (_pattern.Mode == CronMode.Monthly && _pattern.Day > 28)
+            {
+                <span>@L["Quartz skips months without this day."]</span>
+            }
+        }
+        <span class="help-text">@L["Review applies start, end and calendar exclusions."]</span>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public TriggerDefinition Draft { get; set; } = default!;
+    private static readonly string[] _timeZones = TimeZoneInfo.GetSystemTimeZones().Select(x => x.Id).ToArray();
+    private TriggerDefinition? _previous;
+    private CronPattern _pattern = new(CronMode.Advanced);
+    private string? _error, _reading;
+    private DateTimeOffset? _next;
+
+    protected override void OnParametersSet()
+    {
+        if (_previous == Draft) return;
+        _previous = Draft;
+        _pattern = CronPattern.Read(Draft.CronExpression);
+        Compute();
+    }
+
+    private static string Label(CronMode mode) => mode switch
+    {
+        CronMode.Seconds => "Seconds",
+        CronMode.Minutes => "Minutes",
+        CronMode.Hours => "Hours",
+        CronMode.Daily => "Every day",
+        CronMode.Weekdays => "Monday to Friday",
+        CronMode.Weekly => "Choose weekdays",
+        CronMode.Monthly => "Day of month",
+        CronMode.FirstWeekday => "First weekday",
+        CronMode.LastWeekday => "Last weekday",
+        CronMode.LastDay => "Last day",
+        _ => "Advanced cron"
+    };
+
+    private static int Number(ChangeEventArgs e) => int.Parse((string)e.Value!, CultureInfo.InvariantCulture);
+    private void ChooseMode(ChangeEventArgs e)
+    {
+        if (!Enum.TryParse<CronMode>((string?)e.Value, out var mode) || !Enum.IsDefined(mode)) return;
+        if (mode == CronMode.Advanced) { _pattern = _pattern with { Mode = mode }; return; }
+        Apply(_pattern with { Mode = mode, Step = mode is CronMode.Seconds or CronMode.Minutes ? 15 : 1 });
+    }
+
+    private void Apply(CronPattern next)
+    {
+        _pattern = next;
+        Draft.CronExpression = next.Build();
+        Compute();
+    }
+
+    private void ChangeTime(ChangeEventArgs e)
+    {
+        if (TimeOnly.TryParse((string?)e.Value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+            Apply(_pattern with { Hour = time.Hour, Minute = time.Minute });
+    }
+
+    private void ChangeText(ChangeEventArgs e)
+    {
+        Draft.CronExpression = e.Value?.ToString() ?? "";
+        _pattern = _pattern with { Mode = CronMode.Advanced };
+        Compute();
+    }
+
+    private void Compute()
+    {
+        _error = null;
+        _reading = CronPattern.Read(Draft.CronExpression).Describe(L);
+        _next = null;
+        if (CronPattern.Zone(Draft.TimeZoneId) is not { } zone) { _error = "Choose a time zone from the list."; return; }
+        try
+        {
+            _next = CronPattern.Next(Draft.CronExpression, zone, DateTimeOffset.UtcNow);
+            if (_next is null) _error = CronExpression.TryParse(Draft.CronExpression, out _)
+                ? "No future time for this expression." : "Use a Quartz expression including seconds, such as 0 0 9 ? * MON-FRI.";
+        }
+        catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
+        {
+            _error = "Check your cron expression and time zone.";
+        }
+    }
+}

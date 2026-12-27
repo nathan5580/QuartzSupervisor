@@ -2,25 +2,29 @@
 @inject QuartzSupervisor.Dashboard.Services.DashboardContext Dashboard
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="@L.Language" data-profile="@L.Profile" data-scope="@Dashboard.RootPath" data-default-theme="@Dashboard.Brand.Theme"
+      data-default-density="@(Dashboard.Brand.Compact ? "compact" : "standard")" data-grid="@(Dashboard.Brand.ShowGrid ? "on" : "off")">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <base href="@(Dashboard.RootPath + "/")" />
-    <link rel="icon" type="image/svg+xml" href="@Dashboard.Asset("quartz-mark.svg")" />
+    <link rel="icon" href="@Dashboard.BrandPath(Dashboard.Brand.Favicon ?? Dashboard.Brand.Logo)" />
     <link rel="stylesheet" href="@Dashboard.Asset("dashboard.css")" />
     <link rel="stylesheet" href="@Dashboard.Asset("dashboard-overview.css")" />
     <link rel="stylesheet" href="@Dashboard.Asset("dashboard-insights.css")" />
+    <link rel="stylesheet" href="@Dashboard.Asset("dashboard-display.css")" />
+    @if (Dashboard.Brand.Palette() is { } colors) { <style>@colors</style> }
     <script src="@Dashboard.Asset("dashboard-theme.js")"></script>
     <HeadOutlet @rendermode="InteractiveServer" />
 </head>
 <body>
     <Routes @rendermode="InteractiveServer" />
+    <DisplaySettings />
     <dialog id="qs-confirm" class="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-detail">
         <h2 id="confirm-title"></h2>
         <p id="confirm-detail"></p>
         <form method="dialog" class="row-actions">
-            <button type="submit" class="button-secondary" value="cancel" autofocus>Cancel</button>
+            <button type="submit" class="button-secondary" value="cancel" autofocus>@L["Cancel"]</button>
             <button type="submit" class="button-primary" value="accept"></button>
         </form>
     </dialog>
@@ -31,18 +35,18 @@
             </span>
             <div class="reconnect-copy">
                 <p class="reconnect-brand">@Dashboard.Title</p>
-                <h2 id="reconnect-heading">Connection interrupted</h2>
-                <p class="reconnect-message components-reconnect-first-attempt-visible" role="status" aria-live="polite">Reconnecting to the server…</p>
-                <p class="reconnect-message components-reconnect-repeated-attempt-visible" role="status" aria-live="polite">Still offline. Retrying in <span id="components-seconds-to-next-attempt"></span>s.</p>
-                <p class="reconnect-message components-reconnect-failed-visible" role="status" aria-live="polite">The server could not be reached. Retry or refresh the page.</p>
-                <p class="reconnect-message components-pause-visible" role="status" aria-live="polite">This session was paused by the server.</p>
-                <p class="reconnect-message components-resume-failed-visible" role="status" aria-live="polite">The session could not be resumed. Retry or refresh the page.</p>
+                <h2 id="reconnect-heading">@L["Connection interrupted"]</h2>
+                <p class="reconnect-message components-reconnect-first-attempt-visible" role="status" aria-live="polite">@L["Reconnecting to the server…"]</p>
+                <p class="reconnect-message components-reconnect-repeated-attempt-visible" role="status" aria-live="polite">@L["Still offline. Retrying in"] <span id="components-seconds-to-next-attempt"></span>s.</p>
+                <p class="reconnect-message components-reconnect-failed-visible" role="status" aria-live="polite">@L["The server could not be reached. Retry or refresh the page."]</p>
+                <p class="reconnect-message components-pause-visible" role="status" aria-live="polite">@L["This session was paused by the server."]</p>
+                <p class="reconnect-message components-resume-failed-visible" role="status" aria-live="polite">@L["The session could not be resumed. Retry or refresh the page."]</p>
             </div>
             <div class="reconnect-spinner components-rejoining-animation" aria-hidden="true"><span></span><span></span></div>
             <div class="reconnect-actions">
-                <button id="components-reconnect-button" class="button-primary reconnect-action components-reconnect-failed-visible components-resume-failed-visible" type="button">Retry connection</button>
-                <button id="components-resume-button" class="button-primary reconnect-action components-pause-visible components-resume-failed-visible" type="button">Resume session</button>
-                <button id="components-refresh-button" class="button-secondary reconnect-action components-reconnect-failed-visible components-resume-failed-visible" type="button">Refresh page</button>
+                <button id="components-reconnect-button" class="button-primary reconnect-action components-reconnect-failed-visible components-resume-failed-visible" type="button">@L["Retry connection"]</button>
+                <button id="components-resume-button" class="button-primary reconnect-action components-pause-visible components-resume-failed-visible" type="button">@L["Resume session"]</button>
+                <button id="components-refresh-button" class="button-secondary reconnect-action components-reconnect-failed-visible components-resume-failed-visible" type="button">@L["Refresh page"]</button>
             </div>
         </div>
     </dialog>

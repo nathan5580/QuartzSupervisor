@@ -1,58 +1,58 @@
 @page "/jobs"
-<PageTitle>Jobs · @Context.Title</PageTitle>
+<PageTitle>@L["Jobs"] · @Context.Title</PageTitle>
 <LiveRefresh Scheduler="@Context.SchedulerName" Refresh="LoadAsync" Enabled="@(!_acting)" />
 <main class="page records" id="main-content" tabindex="-1">
-    <header class="page-heading"><div><h1>Jobs</h1><p class="page-description">@Context.SchedulerName</p></div>
-        @if (_admin) { <a class="button-primary" href="@Context.Url("job", query: new Dictionary<string, string?> { ["create"] = "true" })"><DashboardIcon Name="plus" />Create job</a> }
+    <header class="page-heading"><div><h1>@L["Jobs"]</h1><p class="page-description">@Context.SchedulerName</p></div>
+        @if (_admin) { <a class="button-primary" href="@Context.Url("job", query: new Dictionary<string, string?> { ["create"] = "true" })"><DashboardIcon Name="plus" />@L["Create job"]</a> }
     </header>
     <RecordFilters Page="jobs" Search="@Search" Group="@Group" State="@State" />
-    @if (_loading && _page.Items.Count == 0) { <p role="status" class="text-muted">Refreshing jobs…</p> }
-    @if (_error is not null) { <p class="notice notice-error" role="alert">@_error <button class="button-quiet" @onclick="LoadAsync">Retry</button></p> }
+    @if (_loading && _page.Items.Count == 0) { <p role="status" class="text-muted">@L["Refreshing jobs…"]</p> }
+    @if (_error is not null) { <p class="notice notice-error" role="alert">@_error <button class="button-quiet" @onclick="LoadAsync">@L["Retry"]</button></p> }
     @if (_message is not null) { <p class="notice notice-success" role="status">@_message</p> }
     @if (_selected.Count > 0)
     {
         var selectedRows = _page.Items.Where(x => _selected.Contains(new(x.Group, x.Name))).ToArray();
-        <section class="selection-bar" aria-label="Selected jobs"><strong>@_selected.Count selected (up to 100)</strong>
-            @if (_operate && selectedRows.Any(x => x.TriggerCount > 0 && !x.SchedulesPaused)) { <button class="button-secondary" disabled="@_acting" @onclick='() => BulkAsync("pause")'>Pause selected</button> }
-            @if (_operate && selectedRows.Any(x => x.SchedulesPaused)) { <button class="button-secondary" disabled="@_acting" @onclick='() => BulkAsync("resume")'>Resume selected</button> }
-            @if (selectedRows.Any(x => x.SchedulesPaused) && selectedRows.Any(x => x.TriggerCount > 0 && !x.SchedulesPaused)) { <span class="help-text">Mixed states: each action applies to the full selection.</span> }
-            @if (_admin) { <button class="button-danger" disabled="@_acting" @onclick='() => BulkAsync("delete")'>Delete selected…</button> }
-            <button class="button-quiet" @onclick="() => _selected.Clear()">Clear selection</button>
+        <section class="selection-bar" aria-label="@L["Selected jobs"]"><strong>@_selected.Count selected (up to 100)</strong>
+            @if (_operate && selectedRows.Any(x => x.TriggerCount > 0 && !x.SchedulesPaused)) { <button class="button-secondary" disabled="@_acting" @onclick='() => BulkAsync("pause")'>@L["Pause selected"]</button> }
+            @if (_operate && selectedRows.Any(x => x.SchedulesPaused)) { <button class="button-secondary" disabled="@_acting" @onclick='() => BulkAsync("resume")'>@L["Resume selected"]</button> }
+            @if (selectedRows.Any(x => x.SchedulesPaused) && selectedRows.Any(x => x.TriggerCount > 0 && !x.SchedulesPaused)) { <span class="help-text">@L["Mixed states: each action applies to the full selection."]</span> }
+            @if (_admin) { <button class="button-danger" disabled="@_acting" @onclick='() => BulkAsync("delete")'>@L["Delete selected…"]</button> }
+            <button class="button-quiet" @onclick="() => _selected.Clear()">@L["Clear selection"]</button>
         </section>
     }
     @if (_outcomes.Any(x => !x.Succeeded))
     {
-        <div class="notice notice-error" role="alert"><strong>Some jobs were not changed</strong><ul>@foreach (var result in _outcomes.Where(x => !x.Succeeded)) { <li>@result.Group / @result.Name: @result.Error</li> }</ul><p>Successful actions were retained. Retry only the remaining selection.</p></div>
+        <div class="notice notice-error" role="alert"><strong>@L["Some jobs were not changed"]</strong><ul>@foreach (var result in _outcomes.Where(x => !x.Succeeded)) { <li>@result.Group / @result.Name: @result.Error</li> }</ul><p>@L["Successful actions were retained. Retry only the remaining selection."]</p></div>
     }
-    <section class="table-panel" aria-label="Registered jobs" aria-busy="@((_loading || _acting) ? "true" : "false")">
-        <div class="table-scroll" tabindex="0" role="region" aria-label="Job table"><table class="record-table">
-            <caption class="sr-only">Jobs for @Context.SchedulerName. Times shown in UTC.</caption>
-            <thead><tr>@if (_operate || _admin) { <th scope="col"><label class="checkbox-target"><input type="checkbox" aria-label="Select up to 100 jobs on this page" checked="@(_page.Items.Count > 0 && _selected.Count == Math.Min(100, _page.Items.Count))" @onchange="SelectAll" /></label></th> }<th scope="col">Job</th><th scope="col">State</th><th scope="col">Next run</th><th scope="col">Last result</th><th scope="col" class="record-actions">Actions</th></tr></thead>
+    <section class="table-panel" aria-label="@L["Registered jobs"]" aria-busy="@((_loading || _acting) ? "true" : "false")">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="@L["Job table"]"><table class="record-table">
+            <caption class="sr-only">@L.Format("Jobs for {0}. Times shown in UTC.", Context.SchedulerName)</caption>
+            <thead><tr>@if (_operate || _admin) { <th scope="col"><label class="checkbox-target"><input type="checkbox" aria-label="@L["Select up to 100 jobs on this page"]" checked="@(_page.Items.Count > 0 && _selected.Count == Math.Min(100, _page.Items.Count))" @onchange="SelectAll" /></label></th> }<th scope="col">@L["Job"]</th><th scope="col">@L["State"]</th><th scope="col">@L["Next run"]</th><th scope="col">@L["Last result"]</th><th scope="col" class="record-actions">@L["Actions"]</th></tr></thead>
             <tbody>@foreach (var job in _page.Items)
             {
                 <tr @key="(job.Group, job.Name)">
-                    @if (_operate || _admin) { <td class="record-select"><label class="checkbox-target"><input type="checkbox" aria-label="@($"Select {job.Group} / {job.Name}")" checked="@_selected.Contains(new(job.Group, job.Name))" disabled="@(_selected.Count >= 100 && !_selected.Contains(new(job.Group, job.Name)))" @onchange="e => Select(job, e)" /></label></td> }
-                    <th scope="row"><a class="entity-link" title="@job.Description" href="@JobUrl(job)">@job.Name</a><span class="sub-cell">@job.Group · @job.TriggerCount @(job.TriggerCount == 1 ? "schedule" : "schedules")</span></th>
-                    <td data-label="State"><span><span class="status-badge" data-state="@job.State">@job.State</span>@if (job.RunningCount > 0) { <span class="sub-cell">@job.RunningCount running@(job.SchedulesPaused ? " · Paused schedules" : "")</span> }</span></td>
-                    <td class="time-cell" data-label="Next run">@Time(job.NextFireTimeUtc)</td>
-                    <td data-label="Last result">@if (job.LastCompletedUtc is null) { <span class="text-muted">No result yet</span> }
-                        else { <span class="record-result" data-error="@(job.LastRunFailed == true ? "true" : "false")">@(job.LastResult ?? (job.LastRunFailed == true ? "Failed" : "Completed"))<span class="sub-cell">@Time(job.LastCompletedUtc)</span></span> }</td>
+                    @if (_operate || _admin) { <td class="record-select"><label class="checkbox-target"><input type="checkbox" aria-label="@L.Format("Select {0} / {1}", job.Group, job.Name)" checked="@_selected.Contains(new(job.Group, job.Name))" disabled="@(_selected.Count >= 100 && !_selected.Contains(new(job.Group, job.Name)))" @onchange="e => Select(job, e)" /></label></td> }
+                    <th scope="row"><a class="entity-link" title="@job.Description" href="@JobUrl(job)">@job.Name</a><span class="sub-cell">@job.Group · @job.TriggerCount @L[job.TriggerCount == 1 ? "schedule" : "schedules"]</span></th>
+                    <td data-label="@L["State"]"><span><span class="status-badge" data-state="@job.State">@L[job.State]</span>@if (job.RunningCount > 0) { <span class="sub-cell">@job.RunningCount @L["running"]@(job.SchedulesPaused ? " · " + L["Paused schedules"] : "")</span> }</span></td>
+                    <td class="time-cell" data-label="@L["Next run"]">@Time(job.NextFireTimeUtc)</td>
+                    <td data-label="@L["Last result"]">@if (job.LastCompletedUtc is null) { <span class="text-muted">@L["No result yet"]</span> }
+                        else { <span class="record-result" data-error="@(job.LastRunFailed == true ? "true" : "false")">@L[job.LastResult ?? (job.LastRunFailed == true ? "Failed" : "Completed")]<span class="sub-cell">@Time(job.LastCompletedUtc)</span></span> }</td>
                     <td class="record-actions"><div class="row-actions">
-                        @if (_operate) { <button class="button-secondary" disabled="@_acting" @onclick="() => RunAsync(job)" aria-label="@($"Run now · {job.Name} ({job.Group})")"><DashboardIcon Name="play" />Run now</button> }
-                        <RowMenu Label="@($"More actions for {job.Name}")">
-                            <a class="button-quiet" href="@JobUrl(job)">Details</a>
+                        @if (_operate) { <button class="button-secondary" disabled="@_acting" @onclick="() => RunAsync(job)" aria-label="@L.Format("Run now · {0} ({1})", job.Name, job.Group)"><DashboardIcon Name="play" />@L["Run now"]</button> }
+                        <RowMenu Label="@L.Format("More actions for {0}", job.Name)">
+                            <a class="button-quiet" href="@JobUrl(job)">@L["Details"]</a>
                             <BookmarkButton Group="@job.Group" Name="@job.Name" />
-                            @if (_operate && job.TriggerCount > 0) { <button class="button-secondary" disabled="@_acting" @onclick='() => BulkAsync(job.SchedulesPaused ? "resume" : "pause", job)'>@(job.SchedulesPaused ? "Resume" : "Pause")</button> }
-                            @if (_admin) { <button class="button-danger" disabled="@_acting" @onclick='() => BulkAsync("delete", job)'>Delete…</button> }
+                            @if (_operate && job.TriggerCount > 0) { <button class="button-secondary" disabled="@_acting" @onclick='() => BulkAsync(job.SchedulesPaused ? "resume" : "pause", job)'>@(job.SchedulesPaused ? L["Resume"] : L["Pause"])</button> }
+                            @if (_admin) { <button class="button-danger" disabled="@_acting" @onclick='() => BulkAsync("delete", job)'>@L["Delete…"]</button> }
                         </RowMenu>
                     </div></td>
                 </tr>
             }</tbody>
         </table></div>
-        @if (!_loading && _page.Items.Count == 0) { <div class="empty-state"><h2>No jobs found</h2><p>Adjust the filters, select a scheduler, or create a host-approved job.</p></div> }
+        @if (!_loading && _page.Items.Count == 0) { <div class="empty-state"><h2>@L["No jobs found"]</h2><p>@L["Adjust the filters, select a scheduler, or create a host-approved job."]</p></div> }
         @if (_page.Skip > 0 || _page.HasMore)
         {
-            <nav class="pager" aria-label="Job pages"><span>Page @(_page.Skip / Math.Max(1, _page.PageSize) + 1)</span><div class="pager-actions">@if (_page.Skip > 0) { <a class="button-secondary" href="@PageUrl(Math.Max(0, _page.Skip - _page.PageSize))">Previous</a> }@if (_page.HasMore) { <a class="button-secondary" href="@PageUrl(_page.Skip + _page.PageSize)">Next</a> }</div></nav>
+            <nav class="pager" aria-label="@L["Job pages"]"><span>Page @(_page.Skip / Math.Max(1, _page.PageSize) + 1)</span><div class="pager-actions">@if (_page.Skip > 0) { <a class="button-secondary" href="@PageUrl(Math.Max(0, _page.Skip - _page.PageSize))">@L["Previous"]</a> }@if (_page.HasMore) { <a class="button-secondary" href="@PageUrl(_page.Skip + _page.PageSize)">@L["Next"]</a> }</div></nav>
         }
     </section>
 </main>

@@ -5,17 +5,17 @@
 {
     var active = _incidents.Count(a => a.Active);
     <details class="incident-list" data-open="@(active > 0 ? "true" : "false")">
-        <summary><DashboardIcon Name="pulse" /> @active active @(active == 1 ? "incident" : "incidents") · @(_incidents.Count - active) resolved</summary>
+        <summary><DashboardIcon Name="pulse" /> @active @L[active == 1 ? "active incident" : "active incidents"] · @(_incidents.Count - active) @L.Amount("resolved", _incidents.Count - active)</summary>
         @foreach (var entry in _incidents.Take(_take))
         {
             <article @key="entry.Id">
-                <strong>@entry.Kind · @(entry.Active ? "Open" : "Resolved")</strong>
+                <strong>@L[entry.Kind.ToString()] · @(entry.Active ? L["Open"] : L["Resolved"])</strong>
                 <span>@entry.Scheduler @entry.Target</span>
-                <span>@entry.Summary</span>
+                <span>@L.Incident(entry)</span>
                 <time>@((entry.ResolvedUtc ?? entry.OpenedUtc).UtcDateTime.ToString("dd MMM HH:mm:ss")) UTC</time>
             </article>
         }
-        @if (_incidents.Count > _take) { <button class="button-quiet" @onclick="() => _take += 10">Show more</button> }
+        @if (_incidents.Count > _take) { <button class="button-quiet" @onclick="() => _take += 10">@L["Show more"]</button> }
     </details>
 }
 @code {

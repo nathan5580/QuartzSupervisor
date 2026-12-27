@@ -4,12 +4,12 @@
 @inject DashboardBookmarks Bookmarks
 
 <dialog id="qs-finder" class="finder" aria-labelledby="finder-title">
-    <h2 id="finder-title" class="sr-only">Search jobs, triggers and schedulers</h2>
+    <h2 id="finder-title" class="sr-only">@L["Search jobs, triggers and schedulers"]</h2>
     <div class="finder-input">
         <DashboardIcon Name="search" />
         <input id="quick-search" autofocus autocomplete="off" type="search" maxlength="200" value="@_query" @oninput="SearchAsync"
-               placeholder="Find a job, trigger or scheduler" aria-label="Search all connected schedulers" />
-        <form method="dialog"><button class="icon-button" aria-label="Close search"><DashboardIcon Name="close" /></button></form>
+               placeholder="@L["Find a job, trigger or scheduler"]" aria-label="@L["Search all connected schedulers"]" />
+        <form method="dialog"><button class="icon-button" aria-label="@L["Close search"]"><DashboardIcon Name="close" /></button></form>
     </div>
     <div class="finder-list">
         @if (string.IsNullOrWhiteSpace(_query))
@@ -18,35 +18,35 @@
             {
                 <a class="pinned-job" href="@Url(entry)">
                     <DashboardIcon Name="star" />
-                    <span>@entry.Name<small>@entry.Scheduler / @entry.Group</small></span><small>Favorite</small>
+                    <span>@entry.Name<small>@entry.Scheduler / @entry.Group</small></span><small>@L["Favorite"]</small>
                 </a>
             }
             @if (Context.Schedulers.Count > 1)
             {
-                <a href="@Context.Url("schedulers", "")"><DashboardIcon Name="server" />All schedulers</a>
+                <a href="@Context.Url("schedulers", "")"><DashboardIcon Name="server" />@L["All schedulers"]</a>
             }
             @if (Context.Selected is not null)
             {
-                <a href="@Context.Url("jobs")"><DashboardIcon Name="work" />Jobs<small>@Context.SchedulerName</small></a>
-                <a href="@Context.Url("triggers")"><DashboardIcon Name="calendar" />Triggers<small>@Context.SchedulerName</small></a>
-                <a href="@Context.Url("timeline")"><DashboardIcon Name="timeline" />Timeline<small>@Context.SchedulerName</small></a>
+                <a href="@Context.Url("jobs")"><DashboardIcon Name="work" />@L["Jobs"]<small>@Context.SchedulerName</small></a>
+                <a href="@Context.Url("triggers")"><DashboardIcon Name="calendar" />@L["Triggers"]<small>@Context.SchedulerName</small></a>
+                <a href="@Context.Url("timeline")"><DashboardIcon Name="timeline" />@L["Timeline"]<small>@Context.SchedulerName</small></a>
             }
         }
         @foreach (var target in Targets)
         {
-            <a href="@Context.Url("", target.Name)"><DashboardIcon Name="server" />@target.Name<small>Scheduler</small></a>
+            <a href="@Context.Url("", target.Name)"><DashboardIcon Name="server" />@target.Name<small>@L["Scheduler"]</small></a>
         }
         @foreach (var match in _matches)
         {
             <a href="@Url(match)">
                 <DashboardIcon Name="@(match.Kind == "job" ? "work" : "calendar")" />
                 <span>@match.Name<small>@match.Scheduler / @match.Group</small></span>
-                <small>@(match.Kind == "job" ? "Job" : "Trigger")</small>
+                <small>@(match.Kind == "job" ? L["Job"] : L["Trigger"])</small>
             </a>
         }
-        @if (_searching) { <p role="status" data-pending>Searching…</p> }
-        else if (!string.IsNullOrWhiteSpace(_query) && _matches.Count == 0 && !Targets.Any()) { <p role="status">No matches found.</p> }
-        @if (_incomplete) { <p role="status">Some schedulers could not be searched.</p> }
+        @if (_searching) { <p role="status" data-pending>@L["Searching…"]</p> }
+        else if (!string.IsNullOrWhiteSpace(_query) && _matches.Count == 0 && !Targets.Any()) { <p role="status">@L["No matches found."]</p> }
+        @if (_incomplete) { <p role="status">@L["Some schedulers could not be searched."]</p> }
     </div>
 </dialog>
 

@@ -59,6 +59,8 @@ public interface ISchedulerDashboardQueries
     Task<DashboardExecution?> GetExecutionAsync(string schedulerName, string id, CancellationToken ct);
     Task<DashboardTimeline> GetTimelineAsync(string schedulerName, DateTimeOffset fromUtc, DateTimeOffset toUtc, string? filter, CancellationToken ct);
     Task<IReadOnlyList<DateTimeOffset>> PreviewTriggerAsync(string schedulerName, TriggerDefinition definition, CancellationToken ct);
+    Task<ScheduleComparison?> CompareTriggerAsync(string schedulerName, TriggerDefinition definition, IReadOnlyList<DateTimeOffset> times, CancellationToken ct)
+        => Task.FromResult<ScheduleComparison?>(null);
     Task<IReadOnlyList<CalendarDetails>> GetCalendarsAsync(string schedulerName, CancellationToken ct);
     Task<IReadOnlyList<TriggerSummary>> PreviewCalendarAsync(string schedulerName, CalendarDefinition definition, CancellationToken ct);
     Task<IReadOnlyList<DashboardLogEntry>> GetLogsAsync(string schedulerName, CancellationToken ct) =>

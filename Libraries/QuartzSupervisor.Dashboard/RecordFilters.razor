@@ -5,20 +5,20 @@
 <form class="record-filters" role="search" @onsubmit="Apply" @onsubmit:preventDefault>
     <div class="search-pill">
         <DashboardIcon Name="search" />
-        <input id="@($"{Page}-search")" type="search" maxlength="200" aria-label="@($"Search {Page}")"
-               placeholder="@($"Search {Page}")" @bind="_search" @bind:event="oninput" @bind:after="DelayAsync" />
+        <input id="@($"{Page}-search")" type="search" maxlength="200" aria-label="@L[Page == "jobs" ? "Search jobs" : "Search triggers"]"
+               placeholder="@L[Page == "jobs" ? "Search jobs" : "Search triggers"]" @bind="_search" @bind:event="oninput" @bind:after="DelayAsync" />
     </div>
-    <input id="@($"{Page}-group")" maxlength="200" aria-label="Group" placeholder="All groups"
+    <input id="@($"{Page}-group")" maxlength="200" aria-label="@L["Group"]" placeholder="@L["All groups"]"
            @bind="_group" @bind:event="oninput" @bind:after="DelayAsync" />
-    <select id="@($"{Page}-state")" aria-label="State" @bind="_state" @bind:after="Apply">
-        <option value="">All states</option>
-        @foreach (var state in Page == "jobs" ? _jobStates : _triggerStates) { <option>@state</option> }
+    <select id="@($"{Page}-state")" aria-label="@L["State"]" @bind="_state" @bind:after="Apply">
+        <option value="">@L["All states"]</option>
+        @foreach (var state in Page == "jobs" ? _jobStates : _triggerStates) { <option value="@state">@L[state]</option> }
     </select>
     @if (_search.Length + _group.Length + _state.Length > 0)
     {
-        <button type="button" class="button-quiet" @onclick="Clear"><DashboardIcon Name="close" />Clear</button>
+        <button type="button" class="button-quiet" @onclick="Clear"><DashboardIcon Name="close" />@L["Clear"]</button>
     }
-    <button class="sr-only" type="submit" tabindex="-1">Apply filters</button>
+    <button class="sr-only" type="submit" tabindex="-1">@L["Apply filters"]</button>
 </form>
 
 @code {

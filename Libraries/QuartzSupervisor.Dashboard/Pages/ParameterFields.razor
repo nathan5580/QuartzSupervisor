@@ -6,7 +6,7 @@
         @if (parameter.Type == "bool" && !parameter.Sensitive)
         {
             <select id="@id" value="@Value(parameter.Name)" @onchange="e => Set(parameter.Name, e)" required="@(parameter.Required && !AllowStoredValues)">
-                <option value="">@(AllowStoredValues ? "Use stored value" : "Choose a value")</option><option value="true">True</option><option value="false">False</option>
+                <option value="">@(AllowStoredValues ? L["Use stored value"] : L["Choose a value"])</option><option value="true">@L["True"]</option><option value="false">@L["False"]</option>
             </select>
         }
         else

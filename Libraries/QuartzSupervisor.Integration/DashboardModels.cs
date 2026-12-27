@@ -61,6 +61,8 @@ public sealed class TriggerDefinition
     public string Misfire { get; set; } = "SmartPolicy";
     public string? Revision { get; set; }
 }
+public sealed record ScheduleConflict(DateTimeOffset FireUtc, string TriggerGroup, string TriggerName);
+public sealed record ScheduleComparison(IReadOnlyList<ScheduleConflict> Conflicts, int CheckedTriggers, bool Partial);
 public sealed record TriggerDetails(TriggerSummary Summary, TriggerDefinition Definition, IReadOnlyList<DateTimeOffset> NextFireTimes, bool Editable, string ScheduleDescription);
 public sealed record SchedulerDetails(SchedulerSummary Summary, string InstanceId, string Version, string StoreType, bool Persistent, bool Clustered,
     int MaxConcurrency, IReadOnlyList<DashboardNode> Nodes, DashboardCapabilities Capabilities);

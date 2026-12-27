@@ -39,3 +39,7 @@ builder.Services.AddQuartzSupervisor(o =>
 Use the native Quartz 4 HTTP API or install `QuartzSupervisor.Quartz3` on a compatible Quartz 3 host. `QuartzSupervisor.Integration` is pulled in automatically.
 
 [Samples and installation](https://github.com/nathan5580/QuartzSupervisor#start-here) · [Policies, logging and compatibility](https://github.com/nathan5580/QuartzSupervisor/blob/main/docs/configuration.md) · [Security](https://github.com/nathan5580/QuartzSupervisor/blob/main/SECURITY.md)
+
+## Optional features
+
+[Configure browser sign-in and roles](https://github.com/nathan5580/QuartzSupervisor/blob/main/docs/authentication.md) · [Customize appearance and schedules](https://github.com/nathan5580/QuartzSupervisor/blob/main/docs/display.md) · [Add alerts, SQL history and OpenTelemetry](https://github.com/nathan5580/QuartzSupervisor/blob/main/docs/monitoring.md)

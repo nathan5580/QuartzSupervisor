@@ -3,55 +3,55 @@
 @inject ISchedulerDashboardQueries Queries
 @inject DashboardContext Context
 
-<PageTitle>Archive · @Context.Title</PageTitle>
+<PageTitle>@L["Archive"] · @Context.Title</PageTitle>
 <main class="page archive" id="main-content" tabindex="-1">
-    <nav class="breadcrumb" aria-label="Breadcrumb"><a href="@Context.Url()">Overview</a> / Archive</nav>
+    <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a href="@Context.Url()">@L["Overview"]</a> / Archive</nav>
     <header class="page-heading">
-        <div><h1>Archive</h1><p class="page-description">@Context.SchedulerName · @Context.Archive.Retention.TotalDays.ToString("0.#") days of retention</p></div>
-        <button class="button-secondary" disabled="@_busy" @onclick="ReloadAsync">Refresh</button>
+        <div><h1>@L["Archive"]</h1><p class="page-description">@Context.SchedulerName · @Context.Archive.Retention.TotalDays.ToString("0.#") days of retention</p></div>
+        <button class="button-secondary" disabled="@_busy" @onclick="ReloadAsync">@L["Refresh"]</button>
     </header>
     @if (!Context.ArchiveAvailable)
     {
-        <p class="quiet-empty">This host has no archive configured.</p>
+        <p class="quiet-empty">@L["This host has no archive configured."]</p>
     }
     else
     {
         <div class="directory-tools">
-            <div role="group" aria-label="Archive categories" class="filters">
+            <div role="group" aria-label="@L["Archive categories"]" class="filters">
                 @foreach (var kind in _kinds)
                 {
-                    <button aria-pressed="@(_kind == kind ? "true" : "false")" @onclick="() => ChooseAsync(kind)">@kind</button>
+                    <button aria-pressed="@(_kind == kind ? "true" : "false")" @onclick="() => ChooseAsync(kind)">@L[kind.ToString()]</button>
                 }
             </div>
-            <select class="log-kind" @bind="_days" @bind:after="ReloadAsync" aria-label="Time range">
-                <option value="1">Last day</option><option value="7">7 days</option><option value="30">30 days</option>
-                <option value="0">All retained</option>
+            <select class="log-kind" @bind="_days" @bind:after="ReloadAsync" aria-label="@L["Time range"]">
+                <option value="1">@L["Last day"]</option><option value="7">7 days</option><option value="30">30 days</option>
+                <option value="0">@L["All retained"]</option>
             </select>
         </div>
         @if (_error is not null) { <p class="notice notice-error">@_error</p> }
-        @if (_busy) { <p role="status">Reading archive…</p> }
+        @if (_busy) { <p role="status">@L["Reading archive…"]</p> }
         @if (_rows.Count > 0)
         {
-            <input type="search" aria-label="Filter loaded records" placeholder="Search loaded records" @bind="_search" @bind:event="oninput" />
+            <input type="search" aria-label="@L["Filter loaded records"]" placeholder="@L["Search loaded records"]" @bind="_search" @bind:event="oninput" />
             <div class="report-runs">
                 @foreach (var row in Visible)
                 {
                     <article @key="row.Id" class="archive-row">
                         <time>@row.TimestampUtc.UtcDateTime.ToString("dd MMM yyyy HH:mm:ss") UTC</time>
-                        <strong>@row.EventName</strong>
+                        <strong>@L[row.EventName]</strong>
                         <span>@row.Target @row.Actor</span>
                         @if (row.Execution is { CompletedUtc: { } end } run) { <span>@DashboardTime.Duration(end - run.StartedUtc)</span> }
-                        @if (row.Alert is { } alert) { <span>@alert.Summary</span> }
+                        @if (row.Alert is { } alert) { <span>@L.Incident(alert)</span> }
                     </article>
                 }
             </div>
             @if (_rows.Count == _take && _take < 10000)
             {
-                <button class="button-secondary" @onclick="MoreAsync">Read older records</button>
+                <button class="button-secondary" @onclick="MoreAsync">@L["Read older records"]</button>
             }
             <p class="help-text">@Visible.Count() matching records · @_rows.Count loaded · newest first</p>
         }
-        else if (!_busy && _error is null) { <p class="quiet-empty">No retained entries for the selected category and period.</p> }
+        else if (!_busy && _error is null) { <p class="quiet-empty">@L["No retained entries for the selected category and period."]</p> }
     }
 </main>
 

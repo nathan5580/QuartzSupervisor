@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="QuartzSupervisor.Tests" />
+    <EmbeddedResource Include="Services/Translations.json" LogicalName="QuartzSupervisor.Translations.json" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <!-- An API without host .razor files does not pull in the Blazor runtime automatically. -->
     <PackageReference Include="Microsoft.AspNetCore.App.Internal.Assets" PrivateAssets="none" />

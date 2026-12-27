@@ -14,50 +14,50 @@
     var max = Math.Max(1, counts.Max(i => Value(i.Metrics)));
 }
 <div class="report">
-    <section class="health-strip" aria-label="Selected scheduler totals">
+    <section class="health-strip" aria-label="@L["Selected scheduler totals"]">
         <div class="health-primary">
-            <span><DashboardIcon Name="pulse" />Running now</span>
+            <span><DashboardIcon Name="pulse" />@L["Running now"]</span>
             <strong>@active.Sum(r => r.Running)</strong>
-            <small>@jobs jobs · @active.Sum(r => (long)r.Overview!.TriggerCount) triggers</small>
+            <small>@jobs @L["jobs"] · @active.Sum(r => (long)r.Overview!.TriggerCount) @L["triggers"]</small>
         </div>
         <div>
-            <span>Success rate</span>
+            <span>@L["Success rate"]</span>
             <strong>@m.SuccessLabel</strong>
-            <small>@m.Succeeded succeeded · @m.Failed failed</small>
+            <small>@m.Succeeded @L.Amount("succeeded", m.Succeeded) · @m.Failed @L.Amount("failed", m.Failed)</small>
         </div>
         <div>
-            <span>Average duration</span>
+            <span>@L["Average duration"]</span>
             <strong>@RunMetrics.Duration(m.Average)</strong>
             <small>@RunMetrics.Duration(m.P95) p95</small>
         </div>
         <div class="health-incidents" data-alert="@(late + missing.Length + m.Failed > 0 ? "yes" : "no")">
-            <span>Needs attention</span>
-            <strong>@m.Failed <em>failed runs</em></strong>
-            <small title="Eligible triggers more than one minute past their next fire time">@late late triggers · @missing.Length offline</small>
+            <span>@L["Needs attention"]</span>
+            <strong>@m.Failed <em>@L[m.Failed == 1 ? "failed run" : "failed runs"]</em></strong>
+            <small title="@L["Eligible triggers more than one minute past their next fire time"]">@late @L["late triggers"] · @missing.Length @L["offline"]</small>
         </div>
     </section>
     @if (missing.Length != 0)
     {
-        <p class="notice notice-error" role="status">Excluded from statistics · @string.Join(", ", missing.Select(r => r.Scheduler.Name.TrimEnd('/')))</p>
+        <p class="notice notice-error" role="status">@L["Excluded from statistics"] · @string.Join(", ", missing.Select(r => r.Scheduler.Name.TrimEnd('/')))</p>
     }
     @if (Context.AlertsEnabled) { <IncidentList Sources="@Data.Sources.Select(s => s.Scheduler.Name).ToArray()" /> }
-    <section class="trend report-plot" aria-label="Execution trends">
+    <section class="trend report-plot" aria-label="@L["Execution trends"]">
         <div class="trend-heading">
-            <div class="metrics" role="group" aria-label="Trend metric">
+            <div class="metrics" role="group" aria-label="@L["Trend metric"]">
                 @foreach (var metric in (Analyze ? new[] { "Runs", "p50", "p95", "p99", "Success" } : new[] { "Runs", "p95" }))
                 {
                     <button aria-pressed="@Pressed(_metric == metric)" @onclick="() => _metric = metric">
                         @if (metric == "Runs") { <strong>@m.Count@(Data.Partial ? "+" : "")</strong> }
-                        @metric
+                        @L[metric]
                     </button>
                 }
             </div>
             @if (_metric == "Runs")
             {
                 <div class="trend-legend">
-                    <span class="succeeded">@m.Succeeded completed</span><span class="unsuccessful">@m.Failed failed</span>
-                    @if (m.Other > 0) { <span class="other-results">@m.Other other</span> }
-                    <span class="in-flight">@m.Running running</span>
+                    <span class="succeeded">@m.Succeeded @L.Amount("completed", m.Succeeded)</span><span class="unsuccessful">@m.Failed @L.Amount("failed", m.Failed)</span>
+                    @if (m.Other > 0) { <span class="other-results">@m.Other @L["other"]</span> }
+                    <span class="in-flight">@m.Running @L["running"]</span>
                 </div>
             }
             else
@@ -66,10 +66,10 @@
             }
             @if (!Analyze)
             {
-                <a class="text-action" href="@Context.Url("insights", "")">Explore insights <DashboardIcon Name="next" /></a>
+                <a class="text-action" href="@Context.Url("insights", "")">@L["Explore insights"] <DashboardIcon Name="next" /></a>
             }
         </div>
-        <div class="trend-plot" @ref="_plot" role="group" aria-label="Filter runs by time">
+        <div class="trend-plot" @ref="_plot" role="group" aria-label="@L["Filter runs by time"]">
             @for (int i = 0; i < counts.Length; i++)
             {
                 var bucket = counts[i];
@@ -99,15 +99,15 @@
         <div class="trend-axis"><span>@When(Data.Start)</span><span>@When(Data.Start + (Data.End - Data.Start) / 2)</span><span>@When(Data.End) UTC</span></div>
         @if (Data.HasArchive)
         {
-            <p class="help-text">Includes retained runs from the archive. Duplicate execution IDs count once per scheduler.</p>
+            <p class="help-text">@L["Includes retained runs from the archive. Duplicate execution IDs count once per scheduler."]</p>
         }
         @if (Data.ArchiveUnavailable)
         {
-            <p class="help-text" role="status">Archive unavailable for one or more services. Recent results are still shown.</p>
+            <p class="help-text" role="status">@L["Archive unavailable for one or more services. Recent results are still shown."]</p>
         }
         @if (Data.Partial || Data.HistoryMissing)
         {
-            <p class="help-text" role="status">@(Data.Partial ? "Sampled from the most recent runs within each scheduler’s limit. " : "")@(Data.HistoryMissing ? "Completion history is unavailable for one or more services." : "")</p>
+            <p class="help-text" role="status">@(Data.Partial ? L["Sampled from the most recent runs within each scheduler’s limit. "] : "")@(Data.HistoryMissing ? L["Completion history is unavailable for one or more services."] : "")</p>
         }
     </section>
     @if (Analyze)
@@ -119,32 +119,32 @@
         var filtered = Filtered.ToArray();
         <section class="report-history" aria-labelledby="run-history">
             <div class="section-title">
-                <h2 id="run-history" tabindex="-1">Executions</h2>
+                <h2 id="run-history" tabindex="-1">@L["Executions"]</h2>
                 @if (_range is { } range)
                 {
                     <button class="button-secondary" @onclick="ClearRange">@When(range.Start) – @When(range.End) UTC <DashboardIcon Name="close" /></button>
                 }
-                <div class="filters" role="group" aria-label="Filter execution results">
+                <div class="filters" role="group" aria-label="@L["Filter execution results"]">
                     @foreach (var state in new[] { "All", "Running", "Failed", "Completed" })
                     {
-                        <button aria-pressed="@Pressed(_filter == state)" @onclick="() => { _filter = state; _take = 10; }">@state</button>
+                        <button aria-pressed="@Pressed(_filter == state)" @onclick="() => { _filter = state; _take = 10; }">@L[state]</button>
                     }
                 </div>
             </div>
-            <input type="search" aria-label="Search observed executions" placeholder="Search observed jobs, groups and services" @bind="_search" @bind:event="oninput" maxlength="160" />
+            <input type="search" aria-label="@L["Search observed executions"]" placeholder="@L["Search observed jobs, groups and services"]" @bind="_search" @bind:event="oninput" maxlength="160" />
             <div class="report-runs">
                 @foreach (var run in filtered.Take(_take))
                 {
                     var url = Context.Url("execution", run.SchedulerName, new Dictionary<string, string?> { ["id"] = run.Id });
                     <a href="@url" class="report-run" data-state="@run.Status" @key="(run.SchedulerName, run.Id)">
                         <span class="row-title"><strong>@run.JobName</strong><small>@run.SchedulerName · @run.JobGroup</small></span>
-                        <span class="report-status">@run.Status</span>
+                        <span class="report-status">@L[run.Status]</span>
                         <span>@DashboardTime.Duration((run.CompletedUtc ?? DateTimeOffset.UtcNow) - run.StartedUtc)</span>
                         <time>@run.StartedUtc.UtcDateTime.ToString("dd MMM HH:mm:ss") UTC</time>
                         <DashboardIcon Name="next" />
                     </a>
                 }
-                @if (filtered.Length == 0) { <p class="quiet-empty">No observed runs match this filter.</p> }
+                @if (filtered.Length == 0) { <p class="quiet-empty">@L["No observed runs match this filter."]</p> }
             </div>
             @if (filtered.Length > _take)
             {

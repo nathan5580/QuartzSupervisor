@@ -1,20 +1,19 @@
 @inherits LayoutComponentBase
 @implements IDisposable
 @using Microsoft.JSInterop
-@inject IJSRuntime JS
 @inject DashboardContext Context
 @inject DashboardBookmarks Bookmarks
 @inject ISchedulerDashboardQueries Queries
 
 <div class="app-shell" data-interactive="@(RendererInfo.IsInteractive ? "true" : "false")">
-    <a class="skip-link" href="@Context.SkipLink">Skip to main content</a>
+    <a class="skip-link" href="@Context.SkipLink">@L["Skip to main content"]</a>
     <header class="app-header">
         <div class="header-inner">
             <a class="brand" href="@Context.Url("", "")" aria-label="@Context.Title">
-                <img class="brand-symbol" src="@Context.Asset("quartz-mark.svg")" width="40" height="40" alt="" />
+                <img class="brand-symbol" src="@Context.BrandPath(Context.Brand.Logo)" width="40" height="40" alt="" />
                 <span class="brand-name">@Context.Title</span>
             </a>
-            <nav class="primary-nav" aria-label="Primary navigation">
+            <nav class="primary-nav" aria-label="@L["Primary navigation"]">
                 @if (Context.Selected is not null && !Context.ShowDirectory)
                 {
                     @foreach (var (page, label) in _sections)
@@ -22,22 +21,22 @@
                         if (page == "schedulers" && Context.Schedulers.Count <= 1 || page == "logs" && _logsFor != Context.SchedulerName) continue;
                         var active = Context.ActiveSection == page;
                         <a href="@Context.Url(page, page == "schedulers" ? "" : null)" class="@(active ? "active" : null)"
-                           aria-current="@(active ? "page" : null)">@label</a>
+                           aria-current="@(active ? "page" : null)">@L[label]</a>
                     }
                 }
                 @if (Context.ShowDirectory)
                 {
-                    <a href="@Context.Url("schedulers", "")" class="@(!Context.IsInsights ? "active" : null)" aria-current="@(!Context.IsInsights ? "page" : null)">Schedulers</a>
-                    <a href="@Context.Url("insights", "")" class="@(Context.IsInsights ? "active" : null)" aria-current="@(Context.IsInsights ? "page" : null)">Insights</a>
+                    <a href="@Context.Url("schedulers", "")" class="@(!Context.IsInsights ? "active" : null)" aria-current="@(!Context.IsInsights ? "page" : null)">@L["Schedulers"]</a>
+                    <a href="@Context.Url("insights", "")" class="@(Context.IsInsights ? "active" : null)" aria-current="@(Context.IsInsights ? "page" : null)">@L["Insights"]</a>
                 }
             </nav>
             <div class="header-tools">
                 @if (Context.Schedulers.Count > 1 && !Context.ShowDirectory)
                 {
                     <div class="scheduler-context">
-                        <label class="sr-only" for="global-scheduler">Scheduler</label>
+                        <label class="sr-only" for="global-scheduler">@L["Scheduler"]</label>
                         <select id="global-scheduler" value="@Context.SchedulerName" @onchange="SelectScheduler">
-                            <option value="">All schedulers</option>
+                            <option value="">@L["All schedulers"]</option>
                             @foreach (var scheduler in Context.Schedulers.Where(s => !s.IsEndpoint))
                             {
                                 <option value="@scheduler.Name">@scheduler.Name@(scheduler.Status == "Unavailable" ? " · unavailable" : "")</option>
@@ -47,41 +46,43 @@
                 }
                 @if (Context.Schedulers.Count > 0)
                 {
-                    <button class="icon-button find-action" id="open-finder" type="button" aria-label="Search jobs, triggers and schedulers" aria-keyshortcuts="Control+k Meta+k" title="Search (⌘ K or Ctrl K)">
+                    <button class="icon-button find-action" id="open-finder" type="button" aria-label="@L["Search jobs, triggers and schedulers"]" aria-keyshortcuts="Control+k Meta+k" title="@L["Search (⌘ K or Ctrl K)"]">
                         <DashboardIcon Name="search" />
                     </button>
                 }
                 @if (Context.Selected is not null && !Context.ShowDirectory)
                 {
-                    <a class="icon-button scheduler-settings" href="@Context.Url("scheduler")" aria-current="@(Context.ActiveSection == "scheduler" ? "page" : null)" aria-label="Scheduler settings and calendars" title="Scheduler settings and calendars">
+                    <a class="icon-button scheduler-settings" href="@Context.Url("scheduler")" aria-current="@(Context.ActiveSection == "scheduler" ? "page" : null)" aria-label="@L["Scheduler settings and calendars"]" title="@L["Scheduler settings and calendars"]">
                         <DashboardIcon Name="settings" />
                     </a>
                 }
-                <button class="icon-button theme-toggle" type="button" @onclick="ToggleThemeAsync" aria-label="@ThemeAction" title="@ThemeAction">
-                    <DashboardIcon Name="@(_dark ? "sun" : "moon")" />
+                <button class="icon-button theme-toggle" type="button" aria-label="@L["Toggle theme"]" title="@L["Toggle theme"]">
+                    <DashboardIcon Name="sun" /><DashboardIcon Name="moon" />
                 </button>
+                <button class="icon-button display-settings" id="open-display" type="button" aria-haspopup="dialog" aria-controls="qs-display"
+                        aria-label="@L["Display settings"]" title="@L["Display settings"]"><DashboardIcon Name="sliders" /></button>
             </div>
         </div>
     </header>
     <div class="content">
         @if (!_ready)
         {
-            <main id="main-content"><p class="state-panel" role="status"><span class="loading-dot"></span>Connecting to schedulers…</p></main>
+            <main id="main-content"><p class="state-panel" role="status"><span class="loading-dot"></span>@L["Connecting to schedulers…"]</p></main>
         }
         else if (_error is not null || !Context.ShowDirectory && Context.Selected is null)
         {
             <main id="main-content" class="empty-state" tabindex="-1">
-                <h1>@(_error is not null ? "Connection unavailable" : "No scheduler available")</h1>
-                <p>@(_error ?? Context.Schedulers.FirstOrDefault(x => x.IsEndpoint)?.Issue ?? "Check your access and the scheduler configuration in the host.")</p>
-                <button class="button-primary" @onclick="() => LoadAsync(true)">Try again</button>
-                @if (Context.Schedulers.Count != 0) { <a class="button-secondary" href="@Context.Url("schedulers", "")">All schedulers</a> }
+                <h1>@(_error is not null ? L["Connection unavailable"] : L["No scheduler available"])</h1>
+                <p>@(_error ?? Context.Schedulers.FirstOrDefault(x => x.IsEndpoint)?.Issue ?? L["Check your access and the scheduler configuration in the host."])</p>
+                <button class="button-primary" @onclick="() => LoadAsync(true)">@L["Try again"]</button>
+                @if (Context.Schedulers.Count != 0) { <a class="button-secondary" href="@Context.Url("schedulers", "")">@L["All schedulers"]</a> }
             </main>
         }
         else
         {
             @if (Context.ReadOnly && !Context.ShowDirectory)
             {
-                <p class="access-mode"><span class="status-badge">Read-only</span> You can inspect this scheduler.</p>
+                <p class="access-mode"><span class="status-badge">@L["Read-only"]</span> @L["You can inspect this scheduler."]</p>
             }
             <div @key="(Context.SchedulerName, Context.ShowDirectory)">@Body</div>
             <QuickFind @key="Context.SchedulerName + Context.ShowDirectory" />
@@ -94,8 +95,7 @@
         [("schedulers", "Schedulers"), ("", "Overview"), ("jobs", "Jobs"), ("triggers", "Triggers"), ("timeline", "Timeline"), ("logs", "Logs")];
     private readonly CancellationTokenSource _lifetime = new();
     private string? _error, _logsFor, _checkedScheduler;
-    private bool _ready, _dark;
-    private string ThemeAction => _dark ? "Switch to light theme" : "Switch to dark theme";
+    private bool _ready;
 
     protected override Task OnInitializedAsync()
     {
@@ -112,8 +112,8 @@
             Context.UpdateSchedulers(force ? await Queries.RefreshSchedulersAsync(_lifetime.Token) : await Queries.GetSchedulersAsync(_lifetime.Token));
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (UnauthorizedAccessException) { _error = "Sign in through the host application."; }
-        catch (Exception) { _error = "Check your scheduler connections and API names."; }
+        catch (UnauthorizedAccessException) { _error = L["Sign in through the host application."]; }
+        catch (Exception) { _error = L["Check your scheduler connections and API names."]; }
         finally { _ready = true; }
     }
 
@@ -122,7 +122,6 @@
         if (!firstRender) return;
         try
         {
-            _dark = await JS.InvokeAsync<bool>("quartzSupervisorTheme.isDark");
             await Bookmarks.LoadAsync();
             StateHasChanged();
         }
@@ -151,12 +150,6 @@
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
     });
-
-    private async Task ToggleThemeAsync()
-    {
-        try { _dark = await JS.InvokeAsync<bool>("quartzSupervisorTheme.toggle"); }
-        catch (JSDisconnectedException) { }
-    }
 
     public void Dispose()
     {

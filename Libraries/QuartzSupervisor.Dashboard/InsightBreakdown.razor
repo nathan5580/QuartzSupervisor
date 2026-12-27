@@ -8,19 +8,19 @@
     var slow = ranked.Where(r => r.Values.P95 is not null).OrderByDescending(r => r.Values.P95).Take(5).ToArray();
     var failed = ranked.Where(r => r.Values.Failed > 0).OrderByDescending(r => r.Values.Failed).Take(5).ToArray();
 }
-<section class="report-compare" aria-label="Scheduler comparison">
-    <h2>Performance by scheduler</h2>
+<section class="report-compare" aria-label="@L["Scheduler comparison"]">
+    <h2>@L["Performance by scheduler"]</h2>
     <div class="report-runs">
         @foreach (var row in Data.Sources.Where(r => r.Overview is not null))
         {
             var results = RunMetrics.From(row.Runs.Where(r => r.StartedUtc >= Data.Start && r.StartedUtc <= Data.End));
             <a href="@Context.Url("", row.Scheduler.Name)" class="report-run compare">
-                <span class="row-title"><strong>@row.Scheduler.NativeName</strong><small>@(row.Scheduler.Api is null ? "Local" : $"{row.Scheduler.Api} · {Context.EnvironmentOf(row.Scheduler)}")</small></span>
-                <span><small>Runs</small>@results.Count@(row.Partial ? "+" : "")</span>
-                <span><small>Success</small>@results.SuccessLabel</span>
+                <span class="row-title"><strong>@row.Scheduler.NativeName</strong><small>@(row.Scheduler.Api is null ? L["Local"] : $"{row.Scheduler.Api} · {Context.EnvironmentOf(row.Scheduler)}")</small></span>
+                <span><small>@L["Runs"]</small>@results.Count@(row.Partial ? "+" : "")</span>
+                <span><small>@L["Success"]</small>@results.SuccessLabel</span>
                 <span><small>p95</small>@RunMetrics.Duration(results.P95)</span>
                 <span class="report-capacity">
-                    <small>Active / capacity</small>
+                    <small>@L["Active / capacity"]</small>
                     @row.Running / @(row.Capacity?.ToString() ?? "—")
                     @if (row.Capacity is > 0)
                     {
@@ -38,9 +38,9 @@
     {
         var top = byDuration ? slow : failed;
         <section>
-            <h2>@(byDuration ? "Slowest jobs" : "Failures by job")</h2>
+            <h2>@(byDuration ? L["Slowest jobs"] : L["Failures by job"])</h2>
             <div class="ranking">
-                @if (top.Length == 0) { <p class="quiet-empty">@(byDuration ? "No finished runs in this window." : "No failures observed in this window.")</p> }
+                @if (top.Length == 0) { <p class="quiet-empty">@(byDuration ? L["No finished runs in this window."] : L["No failures observed in this window."])</p> }
                 @foreach (var (key, metrics) in top)
                 {
                     var value = byDuration ? RunMetrics.Duration(metrics.P95) + " p95" : $"{metrics.Failed} of {metrics.Count}";
@@ -56,17 +56,17 @@
     }
 </div>
 <section class="activity-map">
-    <h2>Activity calendar</h2>
+    <h2>@L["Activity calendar"]</h2>
     @if ((Data.End - Data.Start).TotalHours < 24)
     {
-        <p class="help-text">Choose 24h or longer to compare activity by day and hour.</p>
+        <p class="help-text">@L["Choose 24h or longer to compare activity by day and hour."]</p>
     }
     else
     {
         var days = (Data.End.UtcDateTime.Date - Data.Start.UtcDateTime.Date).Days + 1;
         var grouped = Data.Runs.GroupBy(r => (r.StartedUtc.UtcDateTime.Date, r.StartedUtc.UtcDateTime.Hour)).ToDictionary(g => g.Key, g => g.Count());
         var peak = Math.Max(1, grouped.Values.DefaultIfEmpty().Max());
-        <div class="map-scroll" tabindex="0" role="region" aria-label="Runs by UTC day and hour">
+        <div class="map-scroll" tabindex="0" role="region" aria-label="@L["Runs by UTC day and hour"]">
             <div class="heat-row"><span>UTC</span>@for (var hour = 0; hour < 24; hour++) { <span>@hour.ToString("00")</span> }</div>
             @for (int i = 0; i < days; i++)
             {
@@ -90,8 +90,8 @@
     }
 </section>
 <section class="forecast">
-    <div class="section-title"><h2>Next hour</h2>
-        <button class="button-secondary" disabled="@_loading" @onclick="ForecastAsync"><DashboardIcon Name="calendar" />@(_loading ? "Calculating…" : "Preview schedule")</button>
+    <div class="section-title"><h2>@L["Next hour"]</h2>
+        <button class="button-secondary" disabled="@_loading" @onclick="ForecastAsync"><DashboardIcon Name="calendar" />@(_loading ? L["Calculating…"] : L["Preview schedule"])</button>
     </div>
     @if (_scheduled is not null)
     {
@@ -106,7 +106,7 @@
                 {
                     <a href="@Job(trigger.SchedulerName, trigger.JobGroup, trigger.JobName)">@trigger.FireUtc.ToString("HH:mm:ss") · @trigger.SchedulerName · @trigger.JobName</a>
                 }
-                @if (group.Count() > 40) { <small>First 40 starts shown</small> }
+                @if (group.Count() > 40) { <small>@L["First 40 starts shown"]</small> }
             </details>
         }
     }

@@ -24,6 +24,8 @@ public partial class Trigger : IDisposable
     private TriggerDetails? _trigger;
     private IReadOnlyList<CalendarDetails> _calendars = [];
     private IReadOnlyList<DateTimeOffset> _preview = [];
+    private ScheduleComparison? _comparison;
+    private TimeZoneInfo? ReviewZone => _review is { Kind: "Cron" } r ? CronPattern.Zone(r.TimeZoneId) : null;
     private IReadOnlyList<DashboardExecution> _running = [];
     private DashboardHistory? _history;
     private TriggerDefinition _draft = new();
@@ -33,7 +35,6 @@ public partial class Trigger : IDisposable
     private bool _loading, _acting, _operate, _admin, _editing;
     private string? _error, _message;
     private int _request;
-    private static readonly string[] _timeZones = TimeZoneInfo.GetSystemTimeZones().Select(x => x.Id).ToArray();
     private IEnumerable<string> Misfires => _draft.Kind == "Cron"
         ? ["SmartPolicy", "IgnoreMisfires", "FireNow", "DoNothing"]
         : ["SmartPolicy", "IgnoreMisfires", "FireNow", "NextWithRemainingCount", "NextWithExistingCount", "NowWithRemainingCount", "NowWithExistingCount"];
@@ -99,7 +100,16 @@ public partial class Trigger : IDisposable
             var review = Copy(_draft);
             var preview = await Queries.PreviewTriggerAsync(scheduler, review, _lifetime.Token);
             if (identity != _identity || scheduler != Context.SchedulerName) return;
-            _review = review; _preview = preview;
+            ScheduleComparison? comparison = null;
+            if (preview.Count != 0)
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(4));
+                try { comparison = await Queries.CompareTriggerAsync(scheduler, review, preview, timeout.Token); }
+                catch (Exception ex) when (ex is not UnauthorizedAccessException && !_lifetime.IsCancellationRequested) { }
+            }
+            if (identity != _identity || scheduler != Context.SchedulerName || _lifetime.IsCancellationRequested) return;
+            _review = review; _preview = preview; _comparison = comparison;
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
         catch (Exception ex) { if (identity == _identity) _error = $"Schedule could not be previewed: {DashboardErrors.Describe(ex)} Correct the fields and preview again."; }

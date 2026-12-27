@@ -6,25 +6,25 @@
 <main class="page directory" id="main-content" tabindex="-1">
     <header class="page-heading">
         <div>
-            <h1>@(Analyze ? "Insights" : "Schedulers")</h1>
+            <h1>@(Analyze ? L["Insights"] : L["Schedulers"])</h1>
             <p class="page-description">@(Context.ShowDirectory ? Summary : Context.SchedulerName) · @_end.UtcDateTime.ToString("HH:mm:ss") UTC</p>
         </div>
-        <button class="button-secondary" disabled="@_busy" @onclick="() => LoadAsync(true)"><DashboardIcon Name="refresh" />Refresh</button>
+        <button class="button-secondary" disabled="@_busy" @onclick="() => LoadAsync(true)"><DashboardIcon Name="refresh" />@L["Refresh"]</button>
     </header>
     <div class="report-filters">
         @if (Context.ShowDirectory)
         {
             @if (Environments.Count() > 1)
             {
-                <select @bind="_environment" aria-label="Environment">
-                    <option value="">All environments</option>
+                <select @bind="_environment" aria-label="@L["Environment"]">
+                    <option value="">@L["All environments"]</option>
                     @foreach (var value in Environments) { <option value="@value">@value</option> }
                 </select>
             }
             <details class="choose-sources">
-                <summary>@(_hidden.Count == 0 ? "All schedulers" : $"{Visible.Count()} selected")</summary>
+                <summary>@(_hidden.Count == 0 ? L["All schedulers"] : L.Format("{0} selected", Visible.Count()))</summary>
                 <div>
-                    <button class="button-quiet" @onclick="() => _hidden.Clear()">Select all</button>
+                    <button class="button-quiet" @onclick="() => _hidden.Clear()">@L["Select all"]</button>
                     @foreach (var row in _rows)
                     {
                         var name = row.Scheduler.Name;
@@ -35,24 +35,24 @@
         }
         else
         {
-            <a class="text-action" href="@Context.Url()"><DashboardIcon Name="pulse" /> Overview</a>
-            @if (Context.ArchiveAvailable) { <a class="text-action" href="@Context.Url("archive")">Archive</a> }
+            <a class="text-action" href="@Context.Url()"><DashboardIcon Name="pulse" /> @L["Overview"]</a>
+            @if (Context.ArchiveAvailable) { <a class="text-action" href="@Context.Url("archive")">@L["Archive"]</a> }
         }
-        <div class="filters" role="group" aria-label="Report period">
+        <div class="filters" role="group" aria-label="@L["Report period"]">
             @foreach (var (value, label) in (Analyze ? new[] { (5, "5m"), (60, "1h"), (1440, "24h"), (10080, "7d"), (43200, "30d") }
                 : new[] { (5, "5m"), (60, "1h"), (1440, "24h") }))
             {
-                <button aria-pressed="@(_fromDate is null && _minutes == value ? "true" : "false")" disabled="@_busy" @onclick="() => ChangeWindowAsync(value)">@label</button>
+                <button aria-pressed="@(_fromDate is null && _minutes == value ? "true" : "false")" disabled="@_busy" @onclick="() => ChangeWindowAsync(value)">@L[label]</button>
             }
         </div>
         @if (Analyze)
         {
             <details class="custom-dates">
-                <summary>@(_fromDate is null ? "Custom dates" : $"{_fromDate:dd MMM} – {_end:dd MMM}")</summary>
+                <summary>@(_fromDate is null ? L["Custom dates"] : $"{_fromDate:dd MMM} – {_end:dd MMM}")</summary>
                 <div>
-                    <label>From (UTC)<input type="date" @bind="_startDate" /></label>
-                    <label>Through (UTC)<input type="date" @bind="_endDate" /></label>
-                    <button class="button-primary" disabled="@_busy" @onclick="ApplyRangeAsync">Apply dates</button>
+                    <label>@L["From (UTC)"]<input type="date" @bind="_startDate" /></label>
+                    <label>@L["Through (UTC)"]<input type="date" @bind="_endDate" /></label>
+                    <button class="button-primary" disabled="@_busy" @onclick="ApplyRangeAsync">@L["Apply dates"]</button>
                 </div>
             </details>
         }
@@ -70,12 +70,12 @@
     <div class="directory-tools">
         <div class="search-pill">
             <DashboardIcon Name="search" />
-            <input aria-label="Filter schedulers" placeholder="Search API or scheduler" type="search" @bind="_search" @bind:event="oninput" />
+            <input aria-label="@L["Filter schedulers"]" placeholder="@L["Search API or scheduler"]" type="search" @bind="_search" @bind:event="oninput" />
         </div>
-        <div class="filters" role="group" aria-label="Scheduler status">
+        <div class="filters" role="group" aria-label="@L["Scheduler status"]">
             @foreach (var value in new[] { "All", "Running", "Standby", "Unavailable" })
             {
-                <button aria-pressed="@(_status == value ? "true" : "false")" @onclick="() => _status = value">@value</button>
+                <button aria-pressed="@(_status == value ? "true" : "false")" @onclick="() => _status = value">@L[value]</button>
             }
         </div>
     </div>
@@ -88,7 +88,7 @@
                 <div class="source-count" data-state="@row.Status">
                     @if (row.Overview is not null)
                     {
-                        <strong>@row.Overview.JobCount</strong><small>@(row.Overview.JobCount == 1 ? "job" : "jobs")</small>
+                        <strong>@row.Overview.JobCount</strong><small>@L[row.Overview.JobCount == 1 ? "job" : "jobs"]</small>
                     }
                     else { <DashboardIcon Name="@(row.Error is null ? "server" : "error")" /> }
                 </div>
@@ -98,32 +98,32 @@
                         <a class="source-link" href="@Context.Url("", scheduler.Name)">@scheduler.NativeName</a>
                     }
                     else { <strong>@(scheduler.IsEndpoint ? scheduler.Api : scheduler.NativeName)</strong> }
-                    <small>@(scheduler.Api ?? "Local")@(scheduler.Api is not null && Context.EnvironmentOf(scheduler) != "Remote" ? " · " + Context.EnvironmentOf(scheduler) : "")@(scheduler.GatewayTarget is { } gateway ? " / " + gateway : "")@(scheduler.IsBridge ? " · Quartz 3" : "")@(scheduler.ReadOnly ? " · Read-only" : "")</small>
+                    <small>@(scheduler.Api ?? L["Local"])@(scheduler.Api is not null && Context.EnvironmentOf(scheduler) != "Remote" ? " · " + Context.EnvironmentOf(scheduler) : "")@(scheduler.GatewayTarget is { } gateway ? " / " + gateway : "")@(scheduler.IsBridge ? " · Quartz 3" : "")@(scheduler.ReadOnly ? " · Read-only" : "")</small>
                 </div>
-                <span class="status-badge" data-state="@row.Status"><span class="health-dot"></span>@row.Status</span>
+                <span class="status-badge" data-state="@row.Status"><span class="health-dot"></span>@L[row.Status]</span>
                 @if (row.Error is not null)
                 {
                     <span class="source-error">@row.Error</span>
                 }
                 else if (row.Overview is not null)
                 {
-                    <div class="source-running"><strong>@row.Running</strong> running</div>
+                    <div class="source-running"><strong>@row.Running</strong> @L["running"]</div>
                     <div class="row-time">
                         <strong>@(row.Status == "Running" && next is not null ? next.NextFireTimeUtc?.UtcDateTime.ToString("HH:mm:ss 'UTC'") : "—")</strong>
-                        <small>@(row.Status == "Running" ? next?.JobName ?? "No next run" : "Scheduling paused")</small>
+                        <small>@(row.Status == "Running" ? next?.JobName ?? L["No next run"] : L["Scheduling paused"])</small>
                     </div>
                     <DashboardIcon Name="next" />
                 }
-                else { <span role="status">Loading…</span> }
+                else { <span role="status">@L["Loading…"]</span> }
             </article>
         }
         @if (!_busy && !Visible.Any())
         {
-            <p class="quiet-empty">@(Context.Schedulers.Count == 0 ? "No schedulers are available to this account." : "No schedulers match these filters.")</p>
+            <p class="quiet-empty">@(Context.Schedulers.Count == 0 ? L["No schedulers are available to this account."] : L["No schedulers match these filters."])</p>
         }
     </div>
     }
-    else if (_busy) { <p class="quiet-empty" role="status">Reading execution history…</p> }
+    else if (_busy) { <p class="quiet-empty" role="status">@L["Reading execution history…"]</p> }
 </main>
 
 @code {
@@ -175,7 +175,7 @@
             var count = _rows.Count(r => !r.Scheduler.IsEndpoint);
             var active = _rows.Count(r => r.Status == "Running");
             var unavailable = _rows.Count(r => r.Status == "Unavailable");
-            return $"{active} of {count} running" + (unavailable > 0 ? $" · {unavailable} unavailable" : "");
+            return L.Format("{0} of {1} running", active, count) + (unavailable > 0 ? L.Format(" · {0} unavailable", unavailable) : "");
         }
     }
     private IEnumerable<SourceRow> Visible => _rows.Where(r => (_status == "All" || r.Status == _status)

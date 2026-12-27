@@ -36,6 +36,8 @@ Inspect a slow run, pause a schedule or switch between APIs. Changes arrive over
 
 Select **Insights** to compare run counts, success rates, p50, p95 and p99. Click an interval or a calendar cell to inspect its executions. Pick an environment or a set of schedulers on the multi-API dashboard. Save favorite jobs from their details and reopen them with Ctrl K or ⌘ K.
 
+Choose workdays, a local time and an exclusion calendar in the [visual schedule editor](docs/display.md). See the next ten occurrences alongside the UTC offset and possible overlaps. Switch between English, French, German and Luxembourgish in display settings.
+
 Add [incidents, webhooks, SQL history or OpenTelemetry](docs/monitoring.md) as needed. The basic installation requires no extra database or telemetry service.
 
 [Changes and migration](CHANGELOG.md) · [Publishing guide](docs/publishing.md)
@@ -66,11 +68,11 @@ Open [the demo](http://127.0.0.1:5000/quartz-supervisor/). It runs in-memory job
 
 ### Install the local packages
 
-Version `0.6.0` is distributed as a local NuGet feed. Extract **QuartzSupervisor-NuGet** from the same [CI run](https://github.com/nathan5580/QuartzSupervisor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) or build it with the [contributor commands](CONTRIBUTING.md). Keep all three packages together in the feed and retain your usual upstream sources. From the consuming project, register the local directory once and add the dashboard.
+Version `0.7.0` is distributed as a local NuGet feed. Extract **QuartzSupervisor-NuGet** from the same [CI run](https://github.com/nathan5580/QuartzSupervisor/actions/workflows/ci.yml?query=branch%3Amain+is%3Asuccess) or build it with the [contributor commands](CONTRIBUTING.md). Keep all three packages together in the feed and retain your usual upstream sources. From the consuming project, register the local directory once and add the dashboard.
 
 ```sh
 dotnet nuget add source /absolute/path/to/packages --name quartz-supervisor-local
-dotnet add package QuartzSupervisor --version 0.6.0
+dotnet add package QuartzSupervisor --version 0.7.0
 ```
 
 `QuartzSupervisor.Integration` is pulled in automatically. Align any direct Quartz 4 references in your application with 4.10.1. A project reference to `Libraries/QuartzSupervisor.Dashboard/QuartzSupervisor.Dashboard.csproj` also works.
@@ -113,7 +115,7 @@ app.UseAntiforgery();
 app.MapQuartzHttpApi("/quartz-api").RequireAuthorization("QuartzApi");
 ```
 
-On a Quartz 3 host, install `QuartzSupervisor.Quartz3` version `0.6.0`. Keep its existing Quartz service and authentication. The connector requires authentication and exposes read-only routes by default.
+On a Quartz 3 host, install `QuartzSupervisor.Quartz3` version `0.7.0`. Keep its existing Quartz service and authentication. The connector requires authentication and exposes read-only routes by default.
 
 ```csharp
 using QuartzSupervisor.Quartz3;

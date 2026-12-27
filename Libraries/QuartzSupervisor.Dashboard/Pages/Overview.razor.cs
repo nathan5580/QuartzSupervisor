@@ -90,7 +90,7 @@ public partial class Overview : IDisposable
         if (_overview is null || _acting) return;
         var scheduler = _scheduler;
         var standby = _overview.Scheduler.Status == "Running";
-        if (standby && !await JS.ConfirmAsync($"Pause {scheduler}?", "Future runs will wait until you restart this scheduler. Active jobs will finish normally.", "Standby")) return;
+        if (standby && !await JS.ConfirmAsync(L.Format("Pause {0}?", scheduler), L["Future runs will wait until you restart this scheduler. Active jobs will finish normally."], L["Standby"])) return;
         if (scheduler != _scheduler || _lifetime.IsCancellationRequested) return;
         _acting = true; _message = null;
         try
@@ -98,22 +98,22 @@ public partial class Overview : IDisposable
             if (standby) await Commands.StandbySchedulerAsync(scheduler, _lifetime.Token);
             else await Commands.StartSchedulerAsync(scheduler, _lifetime.Token);
             if (scheduler != _scheduler) return;
-            _message = standby ? "Scheduler is in standby. Running jobs are not cancelled." : "Scheduler started.";
+            _message = standby ? L["Scheduler is in standby. Running jobs are not cancelled."] : L["Scheduler started."];
             await LoadAsync();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception) { if (scheduler == _scheduler) _error = "Could not change scheduler status. Check access and refresh."; }
+        catch (Exception) { if (scheduler == _scheduler) _error = L["Could not change scheduler status. Check access and refresh."]; }
         finally { _acting = false; }
     }
 
-    private static string ChannelDescription(string mode) => mode switch
+    private string ChannelDescription(string mode) => mode switch
     {
-        "local" => "Quartz listeners via SignalR · last refresh",
-        "remote" => "Remote Quartz events via SignalR · last refresh",
-        _ => "Periodic refresh · last successful snapshot"
+        "local" => L["Quartz listeners via SignalR · last refresh"],
+        "remote" => L["Remote Quartz events via SignalR · last refresh"],
+        _ => L["Periodic refresh · last successful snapshot"]
     };
 
-    private static string Count(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
+    private string Count(int count, string noun) => $"{count} {L[count == 1 ? noun : noun + "s"]}";
     private void Filter(int index) { _filter = index; _take = 8; }
     private string Pressed(int index) => _filter == index ? "true" : "false";
     private string FailureCount => _failures?.Available != true ? "—" : _failures.Page.Items.Count + (_failures.Page.HasMore ? "+" : "");
@@ -126,13 +126,13 @@ public partial class Overview : IDisposable
     private int TotalActivity => AllActivity.Count();
     private IEnumerable<DashboardExecution> Activity => AllActivity.Take(_take);
     private static string Clock(DateTimeOffset? time) => time?.UtcDateTime.ToString("HH:mm:ss") ?? "—";
-    private string Day(DateTimeOffset? time) => time?.UtcDateTime.Date == _captured.UtcDateTime.Date ? "Today"
-        : time?.UtcDateTime.Date == _captured.UtcDateTime.Date.AddDays(1) ? "Tomorrow" : time?.UtcDateTime.ToString("dd MMM yyyy", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+    private string Day(DateTimeOffset? time) => time?.UtcDateTime.Date == _captured.UtcDateTime.Date ? L["Today"]
+        : time?.UtcDateTime.Date == _captured.UtcDateTime.Date.AddDays(1) ? L["Tomorrow"] : time?.UtcDateTime.ToString("dd MMM yyyy", L.Culture) ?? "";
     private string Countdown(DateTimeOffset due)
     {
         var seconds = (long)Math.Ceiling((due - _captured).TotalSeconds);
-        return seconds <= 0 ? "Due" : seconds < 60 ? $"In {seconds}s" : seconds < 3600 ? $"In {seconds / 60}m {seconds % 60}s"
-            : seconds < 86400 ? $"In {seconds / 3600}h {seconds % 3600 / 60}m" : $"In {seconds / 86400}d";
+        return seconds <= 0 ? L["Due"] : seconds < 60 ? $"{L["In"]} {seconds}s" : seconds < 3600 ? $"{L["In"]} {seconds / 60}m {seconds % 60}s"
+            : seconds < 86400 ? $"{L["In"]} {seconds / 3600}h {seconds % 3600 / 60}m" : $"{L["In"]} {seconds / 86400}d";
     }
     private string Duration(DashboardExecution run) => DashboardTime.Duration((run.CompletedUtc ?? _captured) - run.StartedUtc);
     private string EntityUrl(string page, string group, string name) => Context.Url(page, _scheduler, new Dictionary<string, string?> { ["group"] = group, ["name"] = name });

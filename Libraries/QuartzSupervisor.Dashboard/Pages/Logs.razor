@@ -7,21 +7,21 @@
 @inject ISchedulerDashboardUpdates Updates
 @inject IJSRuntime JS
 
-<PageTitle>Logs · @Context.Title</PageTitle>
+<PageTitle>@L["Logs"] · @Context.Title</PageTitle>
 <LiveRefresh Scheduler="@Context.SchedulerName" Refresh="ReloadAsync" Enabled="@(!_paused && !_denied)" />
 <main class="page logs" id="main-content" tabindex="-1">
     <header class="page-heading">
         <div>
-            <h1>Logs</h1>
-            <p class="page-description">@Context.SchedulerName · @(_paused ? "Paused" : Updates.GetFreshness(Context.SchedulerName).Mode == "snapshot" ? "Polling" : "Live")</p>
+            <h1>@L["Logs"]</h1>
+            <p class="page-description">@Context.SchedulerName · @(_paused ? L["Paused"] : Updates.GetFreshness(Context.SchedulerName).Mode == "snapshot" ? L["Polling"] : L["Live"])</p>
         </div>
         @if (!_denied)
         {
             <div class="toolbar-actions">
                 <button class="button-secondary" aria-pressed="@(_paused ? "true" : "false")" @onclick="ToggleAsync">
-                    <DashboardIcon Name="@(_paused ? "play" : "pause")" />@(_paused ? "Resume feed" : "Pause feed")
+                    <DashboardIcon Name="@(_paused ? "play" : "pause")" />@(_paused ? L["Resume feed"] : L["Pause feed"])
                 </button>
-                <button class="button-primary" @onclick="ExportAsync" disabled="@(!Visible.Any())">Export JSON</button>
+                <button class="button-primary" @onclick="ExportAsync" disabled="@(!Visible.Any())">@L["Export JSON"]</button>
             </div>
         }
     </header>
@@ -31,17 +31,17 @@
         <div class="directory-tools">
             <div class="search-pill">
                 <DashboardIcon Name="search" />
-                <input type="search" placeholder="Search events or targets" aria-label="Filter logs" maxlength="200" @bind="_query" @bind:event="oninput" />
+                <input type="search" placeholder="@L["Search events or targets"]" aria-label="@L["Filter logs"]" maxlength="200" @bind="_query" @bind:event="oninput" />
             </div>
-            <select class="log-kind" @bind="_category" aria-label="Event type">
-                <option value="">All events</option>
-                @foreach (var value in Enum.GetNames<DashboardLogCategory>()) { <option>@value</option> }
+            <select class="log-kind" @bind="_category" aria-label="@L["Event type"]">
+                <option value="">@L["All events"]</option>
+                @foreach (var value in Enum.GetNames<DashboardLogCategory>()) { <option value="@value">@L[value]</option> }
             </select>
-            <div class="filters" role="group" aria-label="Minimum severity">
+            <div class="filters" role="group" aria-label="@L["Minimum severity"]">
                 @foreach (var level in new[] { LogLevel.Trace, LogLevel.Warning, LogLevel.Error })
                 {
                     <button aria-pressed="@(_minimum == level ? "true" : "false")" @onclick="() => _minimum = level">@(level switch
-                        { LogLevel.Warning => "Warnings +", LogLevel.Error => "Errors", _ => "All levels" })</button>
+                        { LogLevel.Warning => L["Warnings +"], LogLevel.Error => L["Errors"], _ => L["All levels"] })</button>
                 }
             </div>
         </div>
@@ -49,26 +49,26 @@
         @if (rows.Length == 0)
         {
             <div class="quiet-empty"><DashboardIcon Name="pulse" />
-                <p role="status">@(_loading ? "Loading events…" : _entries.Count == 0 ? "No events have been recorded yet." : "No events match these filters.")</p>
+                <p role="status">@(_loading ? L["Loading events…"] : _entries.Count == 0 ? L["No events have been recorded yet."] : L["No events match these filters."])</p>
             </div>
         }
         else
         {
-            <ol class="log-list" aria-label="Newest events first">
+            <ol class="log-list" aria-label="@L["Newest events first"]">
                 @foreach (var row in rows.Take(_take))
                 {
                     <li @key="row.Id" data-level="@row.Level">
                         <time datetime="@row.TimestampUtc.ToString("O")" title="@row.TimestampUtc.ToString("O")">@row.TimestampUtc.UtcDateTime.ToString("HH:mm:ss.fff") <small>UTC</small></time>
-                        <span class="log-level"><span class="health-dot"></span>@(row.Level == LogLevel.Information ? "Info" : row.Level)</span>
-                        <span class="log-category">@row.Category</span>
-                        <strong>@row.EventName</strong>
+                        <span class="log-level"><span class="health-dot"></span>@L[row.Level == LogLevel.Information ? "Info" : row.Level.ToString()]</span>
+                        <span class="log-category">@L[row.Category.ToString()]</span>
+                        <strong>@L[row.EventName]</strong>
                         <span class="log-target">@row.Target</span>
                     </li>
                 }
             </ol>
-            @if (rows.Length > _take) { <button class="button-secondary show-more" @onclick="() => _take += 50">Show more</button> }
+            @if (rows.Length > _take) { <button class="button-secondary show-more" @onclick="() => _take += 50">@L["Show more"]</button> }
         }
-        <p class="help-text">Recent events observed by this dashboard.@(Context.Selected?.Api is null ? "" : " Remote completions come from the available execution history.")</p>
+        <p class="help-text">@L["Recent events observed by this dashboard."]@(Context.Selected?.Api is null ? "" : " " + L["Remote completions come from the available execution history."])</p>
     }
 </main>
 

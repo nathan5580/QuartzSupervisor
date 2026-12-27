@@ -462,3 +462,21 @@ details.panel-content[open] { padding-bottom: 22px; }
     details.panel.panel-content[open] { padding-bottom: 16px; }
     .panel-content > .detail-grid { gap: 14px; }
 }
+
+/* The cron pattern stays next to the exact expression it edits. */
+.cron-editor { padding: clamp(14px, 2.5vw, 22px); border-radius: 18px; background: var(--surface-subtle); }
+.cron-fields, .cron-entry { display: flex; flex-wrap: wrap; gap: 12px; }
+.cron-fields > div { flex: 1 1 135px; }
+.cron-fields > :first-child { flex: 2 1 220px; }
+.cron-entry > div { flex: 1 1 230px; }
+.cron-entry, .cron-days { margin-top: 16px; }
+.cron-days { display: flex; flex-wrap: wrap; gap: 6px; }
+.cron-days button { width: auto; min-height: 38px; padding: 8px 13px; font-size: 12px; border-radius: 12px; background: var(--surface); color: var(--muted); font-weight: 640; }
+.cron-days [aria-pressed=true] { color: var(--accent-contrast); background: var(--accent); opacity: 1; }
+.cron-reading { margin-top: 17px; display: grid; gap: 5px; font-size: 13px; color: var(--muted); }
+.cron-reading strong { color: var(--accent); font-size: 15px; }
+.cron-reading .help-text { margin: 0; }
+.cron-error, .preview-list .overlap { color: var(--danger); }
+.preview-list li { list-style: none; display: grid; align-content: start; gap: 5px; background: var(--surface-subtle); border-radius: 12px; padding: 13px; white-space: normal; overflow-wrap: anywhere; }
+.preview-list strong { font-size: 13px; }
+.preview-list span { font-size: 12px; }

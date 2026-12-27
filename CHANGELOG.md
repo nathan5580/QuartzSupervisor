@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 · scheduling and presentation
+
+- Build common cron schedules visually, retain advanced expressions, compare simultaneous starts on the same job and inspect local and UTC times before saving.
+- Customize host branding, dark and light defaults, density, grid, links and language. Display settings offer English, French, German and Luxembourgish, plus a full-screen mode where the browser supports it.
+- See [display settings](docs/display.md) and [host sign-in](docs/authentication.md).
+
 ## 0.6.0 · incidents and storage
 
 - Monitor failures, slow or missing jobs, service health, local misfires and node capacity without keeping a browser open. Configure quiet hours, recovery and delivery to a webhook, Slack, Teams, Discord or SMTP.

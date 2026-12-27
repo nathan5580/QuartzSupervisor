@@ -431,6 +431,51 @@ internal sealed class SchedulerDashboardQueries(DashboardBackend backend, Remote
         var calendar = definition.CalendarName is null ? null : await scheduler.GetCalendar(definition.CalendarName, ct).ConfigureAwait(false) ?? throw new ArgumentException("Calendar does not exist.");
         return DashboardBackend.Occurrences(trigger, calendar, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddYears(5), 10, ct);
     }
+    public async Task<ScheduleComparison?> CompareTriggerAsync(string schedulerName, TriggerDefinition definition, IReadOnlyList<DateTimeOffset> times, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(times);
+        if (times.Count > 10 || times.Any(t => t <= DateTimeOffset.MinValue.AddSeconds(1) || t >= DateTimeOffset.MaxValue.AddDays(-1)))
+            throw new ArgumentException("Supply at most ten valid preview times.", nameof(times));
+        var target = await backend.Scheduler(schedulerName, DashboardPermission.View, ct).ConfigureAwait(false);
+        if (target.Bridge is not null || times.Count == 0) return null;
+        var scheduler = target.Native;
+        var current = new TriggerKey(definition.Name, definition.Group);
+        var headers = await scheduler.QueryTriggers(new TriggerQuery
+        {
+            Job = new JobKey(definition.JobName, definition.JobGroup),
+            Take = 26
+        }, ct).ConfigureAwait(false);
+        var others = headers.Items.Where(t => !t.Key.Equals(current) && t.NextFireTimeUtc is not null
+            && t.State is TriggerState.Normal or TriggerState.Blocked or TriggerState.Executing).ToArray();
+        var conflicts = new List<ScheduleConflict>();
+        var partial = headers.HasMore || others.Length > 25;
+        int count = 0;
+        var calendars = new Dictionary<string, ICalendar>(StringComparer.Ordinal);
+        foreach (var header in others.Take(25))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (header.NextFireTimeUtc > times.Max()) { count++; continue; }
+            var trigger = await scheduler.GetTrigger(header.Key, ct).ConfigureAwait(false);
+            if (trigger is null || trigger.JobKey != header.JobKey) { partial = true; continue; }
+            ICalendar? calendar = null;
+            if (trigger.CalendarName is { } name && !calendars.TryGetValue(name, out calendar))
+            {
+                calendar = await scheduler.GetCalendar(name, ct).ConfigureAwait(false);
+                if (calendar is null) { partial = true; continue; }
+                calendars[name] = calendar;
+            }
+            count++;
+            foreach (var time in times.Distinct())
+            {
+                if (time < header.NextFireTimeUtc || trigger.GetFireTimeAfter(time.AddTicks(-1)) != time
+                    || calendar?.IsTimeIncluded(time) == false) continue;
+                conflicts.Add(new(time, header.Key.Group, header.Key.Name));
+            }
+        }
+        return new(conflicts, count, partial);
+    }
+
     public async Task<IReadOnlyList<TriggerSummary>> PreviewCalendarAsync(string schedulerName, CalendarDefinition definition, CancellationToken ct)
     {
         var target = await backend.Scheduler(schedulerName, DashboardPermission.View, ct).ConfigureAwait(false);

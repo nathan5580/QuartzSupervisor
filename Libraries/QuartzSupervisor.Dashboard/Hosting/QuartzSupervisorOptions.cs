@@ -8,7 +8,14 @@ namespace QuartzSupervisor.Dashboard;
 public sealed class QuartzSupervisorOptions
 {
     public string Path { get; set; } = "/quartz-supervisor";
-    public string Title { get; set; } = "Quartz Supervisor";
+    public DashboardBranding Appearance { get; } = new();
+    public string Title { get => Appearance.Title; set => Appearance.Title = value; }
+    public QuartzSupervisorOptions Branding(Action<DashboardBranding> configure)
+    {
+        ArgumentNullException.ThrowIfNull(configure);
+        configure(Appearance);
+        return this;
+    }
     public bool RequireAuthentication { get; set; } = true;
     public bool ReadOnly { get; set; } = true;
     public bool AdministrationEnabled { get; set; }
@@ -106,6 +113,7 @@ public sealed class QuartzSupervisorOptions
     {
         Path = section[nameof(Path)] ?? Path;
         Title = section[nameof(Title)] ?? Title;
+        section.GetSection("Branding").Bind(Appearance, options => options.ErrorOnUnknownConfiguration = true);
         RequireAuthentication = section.GetValue(nameof(RequireAuthentication), RequireAuthentication);
         AuthenticationSchemes = section.GetSection(nameof(AuthenticationSchemes)).Get<string[]>() ?? [];
         AccessPolicy = section[nameof(AccessPolicy)];
@@ -138,7 +146,7 @@ public sealed class QuartzSupervisorOptions
             || Path.Split('/').Skip(1).Any(segment => segment.Length == 0 || segment is "." or ".."
                 || segment.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not '-' and not '_')))
             throw new ArgumentException("Dashboard Path must be a non-root absolute path with letter, digit, hyphen or underscore segments.");
-        ArgumentException.ThrowIfNullOrWhiteSpace(Title);
+        Appearance.Validate();
         if (AuthenticationSchemes.Any(scheme => string.IsNullOrWhiteSpace(scheme) || scheme.Contains(',')))
             throw new ArgumentException("Supply individual authentication scheme names.");
         if (!RequireAuthentication && AuthenticationSchemes.Length != 0)
