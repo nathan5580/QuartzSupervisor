@@ -5,6 +5,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Libraries/QuartzSupervisor.Tool/*.cs" Link="%(Filename)%(Extension)" />
     <ProjectReference Include="../../Libraries/QuartzSupervisor.Dashboard/QuartzSupervisor.Dashboard.csproj" />
   </ItemGroup>
 </Project>

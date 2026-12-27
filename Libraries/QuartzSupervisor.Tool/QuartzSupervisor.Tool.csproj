@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <PackAsTool>true</PackAsTool>
+    <IsPackable>true</IsPackable>
+    <ToolCommandName>quartz-supervisor</ToolCommandName>
+    <IncludeSymbols>false</IncludeSymbols>
+    <UseAppHost>false</UseAppHost>
+    <PackageId>QuartzSupervisor.Tool</PackageId>
+    <Description>Open a local, live Quartz.NET viewer from your terminal. Connect several APIs or explore a self-contained demo.</Description>
+    <PackageTags>quartz;quartznet;dotnet-tool;dashboard;cli;monitoring</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../QuartzSupervisor.Dashboard/QuartzSupervisor.Dashboard.csproj" />
+  </ItemGroup>
+</Project>

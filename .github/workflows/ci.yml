@@ -41,6 +41,29 @@ jobs:
         working-directory: Tests/Browser
       - run: npm test && BROWSER=webkit npm test
         working-directory: Tests/Browser
+      - name: Install the tested CLI from the isolated release feed
+        run: |
+          version=$(dotnet msbuild Libraries/QuartzSupervisor.Tool -nologo -getProperty:PackageVersion)
+          dotnet tool install QuartzSupervisor.Tool --version "$version" --source "$PWD/artifacts/release" --tool-path "$RUNNER_TEMP/qs-cli"
+          export QS_TEST_TOOL="$RUNNER_TEMP/qs-cli/quartz-supervisor"
+          test "$("$QS_TEST_TOOL" --version)" = "$version"
+          cd Tests/Browser
+          node --test viewer.test.mjs
+          node --test --test-name-pattern=standalone dashboard.test.mjs
+      - name: Run the non-root container with read-only storage
+        timeout-minutes: 8
+        run: |
+          docker build --tag quartz-supervisor:ci .
+          docker run --detach --rm --name qs-viewer --read-only --tmpfs /tmp:rw,nosuid,size=64m \
+            -p 127.0.0.1:8808:8080 quartz-supervisor:ci --demo
+          trap 'docker stop qs-viewer || true' EXIT
+          for _ in {1..30}; do
+            if curl -fsS -o /dev/null http://127.0.0.1:8808/quartz-supervisor/; then break; fi
+            sleep 1
+          done
+          test "$(docker exec qs-viewer id -u)" != 0
+          cd Tests/Browser
+          QS_TEST_CONTAINER=http://127.0.0.1:8808 node --test viewer.test.mjs
       - run: dotnet build Samples/Quartz3Api -c Release -p:Quartz3Version=3.18.1 -p:UsePackagedConnector=true --artifacts-path artifacts/compat
       - run: dotnet build Samples/Quartz4Api -c Release -p:QuartzVersion=4.3.0 --artifacts-path artifacts/compat
       - name: Exercise older Quartz service contracts

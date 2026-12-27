@@ -32,6 +32,15 @@ for package in identifiers:
                 or repository is None or repository.get("url") != "https://github.com/nathan5580/QuartzSupervisor"
                 or os.getenv("GITHUB_SHA") and repository.get("commit") != os.getenv("GITHUB_SHA")):
             raise SystemExit("Metadata mismatch for " + name)
+        if package == "QuartzSupervisor.Tool":
+            prefix = "tools/net11.0/any/"
+            settings = ET.fromstring(archive.read(prefix + "DotnetToolSettings.xml")).find(".//Command")
+            if settings is None or settings.get("Name") != "quartz-supervisor" or settings.get("EntryPoint") != "QuartzSupervisor.Tool.dll":
+                raise SystemExit("Incorrect tool entry point")
+            for asset in ["QuartzSupervisor.Tool.dll", "QuartzSupervisor.dll", "wwwroot/_framework/blazor.web.js",
+                          "wwwroot/_content/QuartzSupervisor/dashboard.css", "wwwroot/_content/QuartzSupervisor/quartz-mark.svg"]:
+                if not archive.getinfo(prefix + asset).file_size:
+                    raise SystemExit("Missing tool asset " + asset)
         if archive.testzip() is not None:
             raise SystemExit("Invalid archive " + name)
     paths.append(path)

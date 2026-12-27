@@ -15,7 +15,18 @@ const browsers = new WeakMap();
 
 async function start(t, path, env = {}) {
     const file = resolve(repo, path);
-    const child = spawn("dotnet", [file, "--urls", "http://127.0.0.1:0"], {
+    const viewer = file.endsWith("QuartzSupervisor.Standalone.dll") && process.env.QS_TEST_TOOL;
+    const args = viewer ? ["--port", "0", "--allow-control"] : [file, "--urls", "http://127.0.0.1:0"];
+    if (viewer) {
+        const toolEnv = {};
+        for (const [key, value] of Object.entries(env)) {
+            const match = /^Apis__(.+)__Url$/.exec(key);
+            if (match) args.push("--api", match[1] + "=" + value);
+            else if (key.startsWith("Apis__")) toolEnv["QS_" + key] = value;
+        }
+        env = toolEnv;
+    }
+    const child = spawn(viewer || "dotnet", args, {
         cwd: dirname(file), stdio: ["ignore", "pipe", "pipe"],
         env: { ...process.env, Logging__LogLevel__Microsoft: "Warning", "Logging__LogLevel__Microsoft.Hosting.Lifetime": "Information", ...env }
     });

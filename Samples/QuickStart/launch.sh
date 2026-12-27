@@ -22,7 +22,7 @@ fi
 # The viewer above intentionally uses the operator's configuration.
 while IFS= read -r setting; do
     unset "$setting"
-done < <(compgen -e | grep -Ei '^((ASPNETCORE|DOTNET)_)?(Api$|Apis__|Dashboard__|DashboardPath$|Kestrel__|Logging__|Token$|AllowedHosts$|AllowControl$|DemoToken$)')
+done < <(compgen -e | grep -Ei '^((ASPNETCORE|DOTNET)_)?(QS_|Api$|Apis__|Dashboard__|DashboardPath$|Kestrel__|Logging__|Token$|AllowedHosts$|AllowControl$|DemoToken$)')
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/quartz-supervisor.XXXXXXXX")
 pids=()
 cleanup() {

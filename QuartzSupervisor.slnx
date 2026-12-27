@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/Libraries/">
+    <Project Path="Libraries/QuartzSupervisor.Tool/QuartzSupervisor.Tool.csproj" />
     <Project Path="Libraries/QuartzSupervisor.Dashboard/QuartzSupervisor.Dashboard.csproj" />
     <Project Path="Libraries/QuartzSupervisor.Integration/QuartzSupervisor.Integration.csproj" />
     <Project Path="Libraries/QuartzSupervisor.Quartz3/QuartzSupervisor.Quartz3.csproj" />

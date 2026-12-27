@@ -6,3 +6,4 @@ QuartzSupervisor.Sqlite
 QuartzSupervisor.PostgreSql
 QuartzSupervisor.SqlServer
 QuartzSupervisor.OpenTelemetry
+QuartzSupervisor.Tool

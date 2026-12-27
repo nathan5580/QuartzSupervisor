@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 · local tool and Docker
+
+- Install `QuartzSupervisor.Tool` to run `quartz-supervisor --demo` or connect one or more APIs from the shell.
+- Run the same viewer in a read-only container. API tokens can be supplied by file or environment variable. The browser only connects to the viewer.
+- Verify installed assets, live circuits, API isolation and the non-root image in CI. See [viewer documentation](docs/viewer.md).
+
 ## 0.7.0 · scheduling and presentation
 
 - Build common cron schedules visually, retain advanced expressions, compare simultaneous starts on the same job and inspect local and UTC times before saving.

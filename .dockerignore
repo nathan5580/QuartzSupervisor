@@ -1,0 +1,16 @@
+**
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!LICENSE
+!Libraries/
+!Libraries/QuartzSupervisor.Dashboard/**
+!Libraries/QuartzSupervisor.Integration/**
+!Libraries/QuartzSupervisor.Quartz3/BridgeContract.cs
+!Libraries/QuartzSupervisor.Tool/**
+**/bin
+**/obj
+**/node_modules
+**/*.user
+**/appsettings*
+**/.env*
