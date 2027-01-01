@@ -135,7 +135,7 @@ public partial class Scheduler : IDisposable
         var editor = _editor;
         var replace = _replace;
         var action = replace ? L["Replace calendar"] : L["Create calendar"];
-        if (!await JS.ConfirmAsync(L.Format(replace ? "Replace calendar {0}?" : "Create calendar {0}?", editor.Name), L.Format("{0} will recalculate the next run of each affected trigger.", scheduler), action)
+        if (!await Context.ConfirmAsync(JS, scheduler, L.Format(replace ? "Replace calendar {0}?" : "Create calendar {0}?", editor.Name), L.Format("{0} will recalculate the next run of each affected trigger.", Context.CommandTarget(scheduler)), action)
             || scheduler != _scheduler || !ReferenceEquals(editor, _editor) || _lifetime.IsCancellationRequested) return;
         _acting = true;
         try
@@ -152,7 +152,7 @@ public partial class Scheduler : IDisposable
     {
         if (_acting || _details?.Capabilities.CanAdminister != true) return;
         var scheduler = _scheduler;
-        if (!await JS.ConfirmAsync(L.Format("Delete calendar {0}?", calendar.Definition.Name), L.Format("This permanently removes the calendar from {0}. Quartz keeps calendars that triggers still use.", scheduler), L["Delete calendar"], true)
+        if (!await Context.ConfirmAsync(JS, scheduler, L.Format("Delete calendar {0}?", calendar.Definition.Name), L.Format("This permanently removes the calendar from {0}. Quartz keeps calendars that triggers still use.", Context.CommandTarget(scheduler)), L["Delete calendar"], true)
             || scheduler != _scheduler || _lifetime.IsCancellationRequested) return;
         _acting = true;
         try

@@ -52,6 +52,7 @@ internal sealed class SupervisorRecorder(IOptions<SchedulerDashboardOptions> opt
     private void Add(SupervisorRecord entry)
     {
         if (_pending is null || _pending.Writer.TryWrite(entry)) return;
+        if (options.Value.Telemetry) SupervisorTelemetry.ArchiveDrops.Add(1);
         if (Interlocked.Increment(ref _lost) % 100 == 1) logger.LogWarning("Quartz archive queue full. {Dropped} entries dropped.", Lost);
     }
 
@@ -72,7 +73,7 @@ internal sealed class SupervisorRecorder(IOptions<SchedulerDashboardOptions> opt
     {
         if (!Enabled || !_config.Audit) return;
         Add(new(audit.Id, audit.SchedulerName, RecordKind.Audit, audit.TimestampUtc,
-            audit.Action + (audit.Succeeded ? " accepted" : " rejected"), _config.IncludeTargets ? audit.Target : null,
+            audit.Action + " " + CommandOutcome.AuditStatus(audit), _config.IncludeTargets ? audit.Target : null,
             _config.IncludeActors ? audit.Actor : null));
     }
 
@@ -85,7 +86,7 @@ internal sealed class SupervisorRecorder(IOptions<SchedulerDashboardOptions> opt
     internal void Alert(SupervisorAlert alert)
     {
         if (!Enabled || !_config.Alerts) return;
-        var safe = _config.IncludeTargets ? alert : alert with { Target = null };
+        var safe = _config.IncludeTargets ? alert : alert with { Target = null, Resource = null };
         Add(new(safe.Id + (safe.Active ? "-open" : "-closed"), safe.Scheduler, RecordKind.Alert, safe.ResolvedUtc ?? safe.OpenedUtc,
             safe.Kind + (safe.Active ? " opened" : " resolved"), safe.Target, Alert: safe));
     }
@@ -133,7 +134,7 @@ internal sealed class SupervisorRecorder(IOptions<SchedulerDashboardOptions> opt
                 Target = _config.IncludeTargets ? e.Target : null,
                 Actor = _config.IncludeActors ? e.Actor : null,
                 Execution = _config.IncludeTargets && e.Execution is { } run ? run with { ErrorMessage = null, ProgressMessage = null, Log = null } : null,
-                Alert = !_config.IncludeTargets && e.Alert is { } alert ? alert with { Target = null } : e.Alert
+                Alert = !_config.IncludeTargets && e.Alert is { } alert ? alert with { Target = null, Resource = null } : e.Alert
             }).Take(query.Take).ToArray();
     }
 

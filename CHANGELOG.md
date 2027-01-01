@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-rc.2 · pilot candidate
+
+- Show partial or stale incident coverage. Avoid resolving incidents from truncated history. Open the scoped job, trigger or time window and return focus to the incident.
+- Track dropped archive events, overflowing notification queues and failed deliveries separately.
+- Prepare a new run from a failed execution. Match only a unique manual trigger on the selected scheduler and job. Leave unconfirmed results open for inspection.
+- Check command context and authorization again after waiting. Preserve individual batch outcomes when access changes.
+- Keep the chart period distinct from the 24-hour filter. Preserve UTC bounds in schedule review, explain clock changes and improve navigation on narrow screens.
+- Exercise the [operator walkthrough](Samples/Browser/README.md#five-minute-operator-exercise) and follow the [pilot and rollback guide](docs/upgrade.md#rc2-pilot) before a wider rollout.
+
 ## 1.0.0-rc.1 · release candidate
 
 - Protect operations with the administration policy when it is the only configured write policy. A separate operator policy or role preset still grants narrower access.

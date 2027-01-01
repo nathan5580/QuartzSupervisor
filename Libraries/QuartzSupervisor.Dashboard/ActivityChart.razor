@@ -25,7 +25,16 @@
                 else
                 {
                     <span class="succeeded">@chart.Completed @L.Amount("completed", chart.Completed)</span>
-                    <span class="unsuccessful">@chart.Failed @L.Amount("failed", chart.Failed)</span>
+                    @if (_unavailable)
+                    {
+                        <span class="unsuccessful">— @L["failed"]</span>
+                    }
+                    else
+                    {
+                        <span class="unsuccessful"><button type="button" class="chart-failures" aria-pressed="@Pressed(FilteringFailures)"
+                            aria-label="@L.Format("Failures in chart period · {0}", PeriodLabel)" disabled="@_loading"
+                            @onclick="FilterFailures">@chart.Failed@(_partial ? "+" : "") @L.Amount("failed", chart.Failed) · @PeriodLabel</button></span>
+                    }
                     @if (chart.Other > 0) { <span class="other-results">@chart.Other @L["cancelled or skipped"]</span> }
                     <span class="in-flight">@chart.Running @L["running"]</span>
                 }
@@ -64,6 +73,10 @@
             }
         </div>
         <div class="trend-axis"><span>@Clock(chart.Start)</span><span>@Clock(chart.Start.AddMinutes(_loadedMinutes / 2d))</span><span>@Clock(chart.End) UTC</span></div>
+        @if (_duration)
+        {
+            <p class="chart-filter-label">@L[chart.UsesBucketPeak ? "Highest bucket p95 in this window" : "95th percentile of completed run durations"]</p>
+        }
         @if (_partial || _unavailable)
         {
             <p class="help-text" role="status">@(_unavailable ? L["History unavailable. Only current runs are shown."] : L["Showing the most recent runs within the host’s history limit."])</p>
@@ -73,6 +86,10 @@
 
 @code {
     [Parameter, EditorRequired] public string Scheduler { get; set; } = "";
+    [Parameter] public int Minutes { get; set; } = 5;
+    [Parameter] public EventCallback<int> MinutesChanged { get; set; }
+    [Parameter] public EventCallback FilterFailures { get; set; }
+    [Parameter] public bool FilteringFailures { get; set; }
     [Parameter] public DateTimeOffset Captured { get; set; }
     [Parameter] public DashboardHistory? Recent { get; set; }
     [Parameter] public IReadOnlyList<DashboardExecution> Running { get; set; } = [];
@@ -85,8 +102,13 @@
     private int _minutes = 5, _request, _loadedMinutes;
     private bool _duration, _partial, _unavailable, _loading;
     private DateTimeOffset _loadedCapture;
-    private Task ChangePeriod(int minutes) { _minutes = minutes; return LoadAsync(); }
-    protected override Task OnParametersSetAsync() => LoadAsync();
+    private string PeriodLabel => _loadedMinutes switch { 60 => "1h", 1440 => "24h", _ => "5m" };
+    private Task ChangePeriod(int minutes) => MinutesChanged.InvokeAsync(minutes);
+    protected override Task OnParametersSetAsync()
+    {
+        _minutes = Minutes;
+        return LoadAsync();
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

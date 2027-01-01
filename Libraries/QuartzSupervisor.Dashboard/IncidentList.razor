@@ -1,41 +1,94 @@
 @implements IDisposable
 @inject ISchedulerDashboardQueries Queries
+@using Microsoft.JSInterop
+@inject DashboardContext Context
 
-@if (_incidents.Count > 0)
+@if (_report.Partial)
 {
-    var active = _incidents.Count(a => a.Active);
-    <details class="incident-list" data-open="@(active > 0 ? "true" : "false")">
-        <summary><DashboardIcon Name="pulse" /> @active @L[active == 1 ? "active incident" : "active incidents"] · @(_incidents.Count - active) @L.Amount("resolved", _incidents.Count - active)</summary>
-        @foreach (var entry in _incidents.Take(_take))
+    <div class="incident-coverage" role="status">
+        <DashboardIcon Name="pulse" />
+        <span>
+            @if (_report.Unavailable == _report.Sources)
+            {
+                @L["Incident status unknown. No source could be checked."]
+            }
+            else if (_report.Unavailable > 0)
+            {
+                @L.Format("Partial incident list. {0} of {1} sources unavailable.", _report.Unavailable, _report.Sources)
+            }
+            else
+            {
+                @L["Incomplete monitoring data. Some alerts may be missing."]
+            }
+        </span>
+        <button class="button-quiet" @onclick="LoadAsync">@L["Refresh"]</button>
+    </div>
+}
+@if (_report.Items.Length > 0)
+{
+    var active = _report.Items.Count(a => a.Active);
+    <details class="incident-list" open="@_returning" data-open="@(active > 0 ? "true" : "false")">
+        <summary><DashboardIcon Name="pulse" /> @active @L[active == 1 ? "active incident" : "active incidents"] · @(_report.Items.Length - active) @L.Amount("resolved", _report.Items.Length - active)</summary>
+        @if (_report.OldestSample is { } sample)
         {
-            <article @key="entry.Id">
+            <p class="help-text">@L["Oldest monitoring sample"] · @sample.UtcDateTime.ToString("dd MMM HH:mm:ss") UTC</p>
+        }
+        @foreach (var entry in _report.Items.Take(_take))
+        {
+            var destination = IncidentReport.Destination(entry);
+            <article @key="(entry.Scheduler, entry.Id)">
                 <strong>@L[entry.Kind.ToString()] · @(entry.Active ? L["Open"] : L["Resolved"])</strong>
                 <span>@entry.Scheduler @entry.Target</span>
                 <span>@L.Incident(entry)</span>
+                <a class="text-action incident-link" @ref="_links[(entry.Scheduler, entry.Id)]"
+                   @onclick="() => Context.LastIncident = (entry.Scheduler, entry.Id, _take)" href="@Context.Url(destination.Page, entry.Scheduler, destination.Query)">
+                    @(destination.Page == "timeline" ? L["Open timeline"] : L["Investigate"])<DashboardIcon Name="next" />
+                </a>
                 <time>@((entry.ResolvedUtc ?? entry.OpenedUtc).UtcDateTime.ToString("dd MMM HH:mm:ss")) UTC</time>
             </article>
         }
-        @if (_incidents.Count > _take) { <button class="button-quiet" @onclick="() => _take += 10">@L["Show more"]</button> }
+        @if (_report.Items.Length > _take) { <button class="button-quiet" @onclick="() => _take += 10">@L["Show more"]</button> }
     </details>
 }
 @code {
     [Parameter, EditorRequired] public string[] Sources { get; set; } = [];
     private readonly CancellationTokenSource _stop = new();
-    private IReadOnlyList<SupervisorAlert> _incidents = [];
+    private IncidentReport _report = IncidentReport.Empty;
     private string[] _loaded = [];
     private int _version, _take = 5;
+    private readonly Dictionary<(string, string), ElementReference> _links = [];
+    private (string Scheduler, string Id)? _focus;
+    private bool _returning;
 
     protected override async Task OnParametersSetAsync()
     {
         if (_loaded.SequenceEqual(Sources)) return;
         _loaded = Sources;
-        _incidents = [];
+        _report = IncidentReport.Empty;
+        _take = 5;
+        _returning = false;
+        _focus = null;
+        if (Context.LastIncident is { } last && Sources.Contains(last.Scheduler, StringComparer.Ordinal))
+        {
+            Context.LastIncident = null;
+            _take = last.Take;
+            _focus = (last.Scheduler, last.Id);
+            _returning = true;
+        }
         await LoadAsync();
     }
 
-    protected override void OnAfterRender(bool firstRender)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender) _ = PollAsync(_stop.Token);
+        var visible = _report.Items.Take(_take).Select(entry => (entry.Scheduler, entry.Id)).ToHashSet();
+        foreach (var key in _links.Keys.Where(key => !visible.Contains(key)).ToArray()) _links.Remove(key);
+        if (_focus is not { } target || !_links.TryGetValue(target, out var link)) return;
+        _focus = null;
+        try { await link.FocusAsync(); }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { }
+        catch (OperationCanceledException) { }
     }
 
     private async Task PollAsync(CancellationToken ct)
@@ -54,16 +107,20 @@
 
     private async Task LoadAsync()
     {
-        var next = new List<SupervisorAlert>();
         var version = ++_version;
         var ct = _stop.Token;
-        foreach (var name in _loaded)
+        try
         {
-            try { next.AddRange(await Queries.GetAlertsAsync(name, ct)); }
-            catch (Exception) when (!ct.IsCancellationRequested) { }
-            if (version != _version || ct.IsCancellationRequested) return;
+            var next = await IncidentReport.ReadAsync(_loaded, ReadAsync, ct);
+            if (version == _version && !ct.IsCancellationRequested) _report = next;
         }
-        _incidents = next.OrderByDescending(a => a.Active).ThenByDescending(a => a.ResolvedUtc ?? a.OpenedUtc).ToArray();
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
     }
+
+    private async Task<AlertSnapshot> ReadAsync(string name, CancellationToken ct) =>
+        Queries is SchedulerDashboardQueries queries
+            ? await queries.ReadAlertSnapshotAsync(name, ct)
+            : new(await Queries.GetAlertsAsync(name, ct), false, null);
+
     public void Dispose() { ++_version; _stop.Cancel(); _stop.Dispose(); }
 }

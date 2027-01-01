@@ -5,7 +5,10 @@ namespace QuartzSupervisor.Integration;
 internal sealed class SchedulerDashboardCommands(DashboardBackend backend, ISchedulerDashboardAccess access, DashboardAudit audit, SchedulerDashboardEvents events) : ISchedulerDashboardCommands
 {
     internal const string ManualRunTriggerGroup = "QuartzSupervisor.ManualRuns";
-    private async Task<bool> Execute(string schedulerName, DashboardPermission permission, string action, string target, CancellationToken ct, Func<IScheduler, Task<bool>> operation, DashboardKey? key = null, bool hasParameters = false)
+    private Task<bool> Execute(string schedulerName, DashboardPermission permission, string action, string target, CancellationToken ct, Func<IScheduler, Task<bool>> operation, DashboardKey? key = null, bool hasParameters = false) =>
+        Execute(schedulerName, permission, action, target, ct, (scheduler, _) => operation(scheduler), key, hasParameters);
+
+    private async Task<bool> Execute(string schedulerName, DashboardPermission permission, string action, string target, CancellationToken ct, Func<IScheduler, Func<Task>, Task<bool>> operation, DashboardKey? key = null, bool hasParameters = false)
     {
         using var operationTrace = backend.Options.Telemetry ? SupervisorTelemetry.Source.StartActivity("quartz.command") : null;
         operationTrace?.SetTag("action", action);
@@ -18,6 +21,14 @@ internal sealed class SchedulerDashboardCommands(DashboardBackend backend, ISche
             await gate.WaitAsync(ct).ConfigureAwait(false);
             entered = true;
             var destination = await backend.Resolve(schedulerName, ct, permission).ConfigureAwait(false);
+            // The caller may have waited for an earlier command or remote discovery.
+            // Never use a grant captured before the wait to send a write.
+            async Task Recheck()
+            {
+                if (await access.AuthorizeAsync(schedulerName, permission, ct).ConfigureAwait(false) != actor)
+                    throw new UnauthorizedAccessException("The operator changed while the command was pending.");
+            }
+            await Recheck().ConfigureAwait(false);
             bool result;
             if (destination.Bridge is { } bridge)
             {
@@ -30,7 +41,7 @@ internal sealed class SchedulerDashboardCommands(DashboardBackend backend, ISche
                 var name = action == "execution.interrupt-request" ? DashboardBackend.Text(target, "Fire instance id", 512) : key?.Name;
                 result = await bridge.SendAsync(new(action, key?.Group, name), ct).ConfigureAwait(false);
             }
-            else result = await operation(destination.Native).ConfigureAwait(false);
+            else result = await operation(destination.Native, Recheck).ConfigureAwait(false);
             operationTrace?.SetStatus(result ? System.Diagnostics.ActivityStatusCode.Ok : System.Diagnostics.ActivityStatusCode.Error);
             await audit.Record(actor, schedulerName, action, target, result, null).ConfigureAwait(false);
             events.Notify(schedulerName);
@@ -51,7 +62,13 @@ internal sealed class SchedulerDashboardCommands(DashboardBackend backend, ISche
     public Task StartSchedulerAsync(string schedulerName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "scheduler.start", schedulerName, ct, async s => await s.Start(ct).ConfigureAwait(false));
     public Task StandbySchedulerAsync(string schedulerName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "scheduler.standby", schedulerName, ct, async s => await s.Standby(ct).ConfigureAwait(false));
     public Task TriggerJobAsync(string schedulerName, string jobGroup, string jobName, CancellationToken ct, IReadOnlyDictionary<string, string>? parameters = null) =>
-        Execute(schedulerName, DashboardPermission.Operate, "job.run", $"{jobGroup}/{jobName}", ct, async s =>
+        TriggerTrackedAsync(schedulerName, jobGroup, jobName, ct, parameters, null);
+
+    // Keep the public command contract. Only the native path can tell the dashboard
+    // which trigger it submitted. The Quartz 3 connector owns its trigger identity.
+    internal Task<bool> TriggerTrackedAsync(string schedulerName, string jobGroup, string jobName, CancellationToken ct,
+        IReadOnlyDictionary<string, string>? parameters, Action<string>? prepared) =>
+        Execute(schedulerName, DashboardPermission.Operate, "job.run", $"{jobGroup}/{jobName}", ct, async (s, recheck) =>
         {
             var key = Job(jobGroup, jobName);
             var job = await s.GetJobDetail(key, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException("Job no longer exists.");
@@ -60,8 +77,12 @@ internal sealed class SchedulerDashboardCommands(DashboardBackend backend, ISche
             if (catalog?.Parameters.Any(p => p.Required && !data.ContainsKey(p.Name) && !job.JobDataMap.ContainsKey(p.Name)) == true)
                 throw new ArgumentException("A required job parameter is missing.");
             var trigger = TriggerBuilder.Create().WithIdentity($"run-{Guid.NewGuid():N}", ManualRunTriggerGroup).ForJob(key).UsingJobData(data).StartNow().Build();
+            await recheck().ConfigureAwait(false);
+            prepared?.Invoke(trigger.Key.Name);
             await s.ScheduleJob(trigger, new ScheduleJobOptions(), ct).ConfigureAwait(false);
+            return true;
         }, new(jobGroup, jobName), parameters?.Count > 0);
+
     public Task PauseJobAsync(string schedulerName, string jobGroup, string jobName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "job.pause", $"{jobGroup}/{jobName}", ct, async s => await s.PauseJob(Job(jobGroup, jobName), ct).ConfigureAwait(false), new(jobGroup, jobName));
     public Task ResumeJobAsync(string schedulerName, string jobGroup, string jobName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Operate, "job.resume", $"{jobGroup}/{jobName}", ct, async s => await s.ResumeJob(Job(jobGroup, jobName), ct).ConfigureAwait(false), new(jobGroup, jobName));
     public Task<bool> DeleteJobAsync(string schedulerName, string jobGroup, string jobName, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Administer, "job.delete", $"{jobGroup}/{jobName}", ct, async s => await s.DeleteJob(Job(jobGroup, jobName), ct).ConfigureAwait(false));
@@ -81,7 +102,7 @@ internal sealed class SchedulerDashboardCommands(DashboardBackend backend, ISche
             .RequestRecovery(definition.RequestsRecovery).UsingJobData(DashboardBackend.Parameters(catalog, definition.Parameters, true)).Build();
         await s.AddJob(job, new AddJobOptions { StoreNonDurableWhileAwaitingScheduling = !definition.Durable }, ct).ConfigureAwait(false);
     });
-    public Task SaveTriggerAsync(string schedulerName, TriggerDefinition definition, bool replace, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Administer, replace ? "trigger.update" : "trigger.create", $"{definition.Group}/{definition.Name}", ct, async s =>
+    public Task SaveTriggerAsync(string schedulerName, TriggerDefinition definition, bool replace, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Administer, replace ? "trigger.update" : "trigger.create", $"{definition.Group}/{definition.Name}", ct, async (s, recheck) =>
     {
         var key = Trigger(definition.Group, definition.Name);
         var original = await s.GetTrigger(key, ct).ConfigureAwait(false);
@@ -95,13 +116,15 @@ internal sealed class SchedulerDashboardCommands(DashboardBackend backend, ISche
         if (await s.GetJobDetail(Job(definition.JobGroup, definition.JobName), ct).ConfigureAwait(false) is null) throw new ArgumentException("Target job does not exist.");
         if (!string.IsNullOrWhiteSpace(definition.CalendarName) && await s.GetCalendar(definition.CalendarName, ct).ConfigureAwait(false) is null) throw new ArgumentException("Calendar does not exist.");
         var trigger = DashboardBackend.Build(definition, original);
+        await recheck().ConfigureAwait(false);
         if (replace)
         {
             if (await s.RescheduleJob(key, trigger, ct).ConfigureAwait(false) is null) throw new InvalidOperationException("Trigger was removed before saving.");
         }
         else await s.ScheduleJob(trigger, new ScheduleJobOptions(), ct).ConfigureAwait(false);
+        return true;
     });
-    public Task SaveCalendarAsync(string schedulerName, CalendarDefinition definition, bool replace, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Administer, replace ? "calendar.update" : "calendar.create", definition.Name, ct, async s =>
+    public Task SaveCalendarAsync(string schedulerName, CalendarDefinition definition, bool replace, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Administer, replace ? "calendar.update" : "calendar.create", definition.Name, ct, async (s, recheck) =>
     {
         DashboardBackend.Text(definition.Name, "Calendar name");
         var original = await s.GetCalendar(definition.Name, ct).ConfigureAwait(false);
@@ -113,28 +136,35 @@ internal sealed class SchedulerDashboardCommands(DashboardBackend backend, ISche
             DashboardBackend.CheckRevision(definition.Revision, current.Revision!);
         }
         else if (original is not null) throw new InvalidOperationException("A calendar with this name already exists.");
+        await recheck().ConfigureAwait(false);
         await s.AddCalendar(definition.Name, DashboardBackend.Build(definition), new AddCalendarOptions { Replace = replace, UpdateTriggers = replace }, ct).ConfigureAwait(false);
+        return true;
     });
-    public Task<bool> DeleteCalendarAsync(string schedulerName, string name, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Administer, "calendar.delete", name, ct, async s =>
+    public Task<bool> DeleteCalendarAsync(string schedulerName, string name, CancellationToken ct) => Execute(schedulerName, DashboardPermission.Administer, "calendar.delete", name, ct, async (s, recheck) =>
     {
         DashboardBackend.Text(name, "Calendar name");
         var affected = await s.QueryTriggers(new TriggerQuery { CalendarName = name, Take = 1 }, ct).ConfigureAwait(false);
         if (affected.Items.Count > 0) throw new InvalidOperationException("Calendar is still used by triggers; detach those triggers before deleting it.");
+        await recheck().ConfigureAwait(false);
         return await s.DeleteCalendar(name, ct).ConfigureAwait(false);
     });
     public Task<IReadOnlyList<BulkResult>> BulkJobsAsync(string schedulerName, IReadOnlyList<DashboardKey> keys, string action, CancellationToken ct) => Bulk(schedulerName, keys, action, false, ct);
     public Task<IReadOnlyList<BulkResult>> BulkTriggersAsync(string schedulerName, IReadOnlyList<DashboardKey> keys, string action, CancellationToken ct) => Bulk(schedulerName, keys, action, true, ct);
     private async Task<IReadOnlyList<BulkResult>> Bulk(string schedulerName, IReadOnlyList<DashboardKey> keys, string action, bool triggers, CancellationToken ct)
     {
-        await access.AuthorizeAsync(schedulerName, action == "delete" ? DashboardPermission.Administer : DashboardPermission.Operate, ct).ConfigureAwait(false);
+        var permission = action == "delete" ? DashboardPermission.Administer : DashboardPermission.Operate;
+        var actor = await access.AuthorizeAsync(schedulerName, permission, ct).ConfigureAwait(false);
         if (action is not ("pause" or "resume" or "delete") || keys.Count is < 1 or > 100) throw new ArgumentException("Choose pause, resume or delete and between 1 and 100 keys.");
         // Validate the entire request before making its first mutation.
-        foreach (var key in keys) { DashboardBackend.Text(key.Group, "Group"); DashboardBackend.Text(key.Name, "Name"); }
-        var results = new List<BulkResult>();
-        foreach (var key in keys.Distinct())
+        var selection = keys.Distinct().ToArray();
+        foreach (var key in selection) { DashboardBackend.Text(key.Group, "Group"); DashboardBackend.Text(key.Name, "Name"); }
+        var results = new List<BulkResult>(selection.Length);
+        foreach (var key in selection)
         {
             try
             {
+                if (await access.AuthorizeAsync(schedulerName, permission, ct).ConfigureAwait(false) != actor)
+                    throw new UnauthorizedAccessException("The operator changed during this batch.");
                 bool success = true;
                 if (triggers)
                 {
@@ -151,8 +181,20 @@ internal sealed class SchedulerDashboardCommands(DashboardBackend backend, ISche
                 results.Add(new(key.Group, key.Name, success, success ? null : "No matching object remains."));
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch (UnauthorizedAccessException) { throw; }
-            catch (Exception ex) when (ex is SchedulerException or HttpRequestException or InvalidOperationException) { results.Add(new(key.Group, key.Name, false, "The operation failed; inspect the protected host logs.")); }
+            catch (UnauthorizedAccessException)
+            {
+                if (results.Count == 0) throw;
+                // Keep receipts for completed commands and stop on loss of this scheduler's grant.
+                results.Add(new(key.Group, key.Name, false, CommandOutcome.Refused));
+                foreach (var skipped in selection.Skip(results.Count))
+                    results.Add(new(skipped.Group, skipped.Name, false, CommandOutcome.NotSent));
+                break;
+            }
+            catch (Exception ex) when (ex is SchedulerException or HttpRequestException or InvalidOperationException
+                or OperationCanceledException or TimeoutException or IOException or System.Text.Json.JsonException or KeyNotFoundException)
+            {
+                results.Add(new(key.Group, key.Name, false, CommandOutcome.Explain(ex)));
+            }
         }
         return results;
     }

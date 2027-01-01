@@ -4,6 +4,8 @@ Choose the standalone tool for a local operator or a private Docker test. Both u
 
 ## One command to explore
 
+For RC2 use the [isolated pilot instructions](upgrade.md#rc2-pilot). The command below uses the published RC1.
+
 Install [QuartzSupervisor.Tool](https://www.nuget.org/packages/QuartzSupervisor.Tool/1.0.0-rc.1) from NuGet.org with the .NET 11 SDK.
 
 ```sh

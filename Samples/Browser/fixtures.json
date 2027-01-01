@@ -96,10 +96,10 @@
       ".NET-Beispiel ausprobieren",
       ".NET-Beispill ausprobéieren"
     ],
-    "A sample record is missing its order number. Retry to simulate the correction.": [
-      "Une commande fictive n’a pas de numéro. Réessayez pour simuler sa correction.",
-      "In einem Beispieldatensatz fehlt die Bestellnummer. Erneut versuchen, um die Korrektur zu simulieren.",
-      "Eng Beispillbestellung huet keng Nummer. Probéiert et nach eng Kéier fir d’Korrektur ze simuléieren."
+    "The sample order has no number. Retry simulates a fix in this tab. In the .NET multi-API demo, orders is read-only. Use stock to test commands.": [
+      "La commande fictive n’a pas de numéro. « Réessayer » simule sa correction dans cet onglet. Dans la démo .NET multi-API, orders est en lecture seule. Testez les commandes sur stock.",
+      "Die Bestellnummer fehlt. „Erneut versuchen“ simuliert die Korrektur in diesem Tab. In der .NET-Demo mit mehreren APIs ist orders schreibgeschützt. Testen Sie Befehle mit stock.",
+      "D’Beispillbestellung huet keng Nummer. En neie Versuch simuléiert d’Korrektur an dësem Tab. An der .NET-Demo mat méi APIen ass orders nëmme fir ze liesen. Test d’Befehler op stock."
     ],
     "Pause scheduling?": [
       "Mettre la planification en veille ?",

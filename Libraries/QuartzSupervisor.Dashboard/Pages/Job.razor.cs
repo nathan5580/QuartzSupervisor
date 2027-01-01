@@ -15,6 +15,7 @@ public partial class Job : IDisposable
     [SupplyParameterFromQuery(Name = "group")] public string? Group { get; set; }
     [SupplyParameterFromQuery(Name = "name")] public string? Name { get; set; }
     [SupplyParameterFromQuery(Name = "create")] public bool Create { get; set; }
+    [SupplyParameterFromQuery(Name = "prepare")] public bool Prepare { get; set; }
     [SupplyParameterFromQuery(Name = "run")] public bool Run { get; set; }
     [SupplyParameterFromQuery(Name = "scheduler")] public string? Scheduler { get; set; }
     [SupplyParameterFromQuery(Name = "historySkip")] public int HistorySkip { get; set; }
@@ -25,7 +26,8 @@ public partial class Job : IDisposable
     private DashboardHistory? _history;
     private JobDefinition _draft = new();
     private Dictionary<string, string> _parameters = [];
-    private (string Scheduler, string? Group, string? Name, bool Create)? _identity;
+    private ManualRunReceipt? _receipt;
+    private (string Scheduler, string? Group, string? Name, bool Create, bool Prepare)? _identity;
     private bool _loading, _acting, _operate, _admin;
     private string? _error, _message;
     private int _request;
@@ -33,12 +35,12 @@ public partial class Job : IDisposable
     protected override Task OnParametersSetAsync() => LoadAsync();
     private async Task LoadAsync()
     {
-        var identity = (Context.SchedulerName, Group, Name, Create);
+        var identity = (Context.SchedulerName, Group, Name, Create, Prepare);
         var changed = _identity != identity;
         if (changed)
         {
             _identity = identity; _job = null; _history = null; _running = []; _types = [];
-            _draft = new(); _parameters = []; _operate = _admin = false; _message = null;
+            _draft = new(); _parameters = []; _operate = _admin = false; _message = null; _receipt = null;
         }
         var request = ++_request;
         if (string.IsNullOrEmpty(identity.SchedulerName)) return;
@@ -56,7 +58,13 @@ public partial class Job : IDisposable
             if (request != _request || identity.SchedulerName != Context.SchedulerName) return;
             _operate = operate; _admin = admin; _types = types; _job = job; _history = history;
             _running = job is null ? [] : running.Where(x => x.JobGroup == job.Summary.Group && x.JobName == job.Summary.Name).ToArray();
-            if (changed && job is not null) _parameters = job.Parameters.ToDictionary(x => x.Key, x => x.Value);
+            if (job is null || !operate) { _parameters.Clear(); _receipt = null; }
+            else if (changed)
+            {
+                // Use the current job schema only, never values from an old failed execution.
+                _parameters = job.ParameterSchema.Where(x => !x.Sensitive && job.Parameters.ContainsKey(x.Name))
+                    .ToDictionary(x => x.Name, x => job.Parameters[x.Name]);
+            }
             if (string.IsNullOrEmpty(_draft.JobTypeKey) && types.Count > 0) _draft.JobTypeKey = types[0].Key;
             if (!Create && job is null) _error = L["Job not found. Return to Jobs or select another scheduler."];
         }
@@ -65,8 +73,10 @@ public partial class Job : IDisposable
         {
             if (request != _request) return;
             _error = L.Format("Job unavailable. {0}", L[DashboardErrors.Describe(ex)]);
+            if (_receipt is not null && ex is not UnauthorizedAccessException)
+                _error += " " + L[CommandOutcome.Unknown];
             _operate = _admin = false;
-            _job = null; _history = null; _running = []; _types = [];
+            _job = null; _history = null; _running = []; _types = []; _receipt = null; _parameters.Clear();
         }
         finally { if (request == _request) _loading = false; }
     }
@@ -80,12 +90,36 @@ public partial class Job : IDisposable
         await Commands.CreateJobAsync(scheduler, _draft, _lifetime.Token);
         if (scheduler == Context.SchedulerName) Navigation.NavigateTo(EntityUrl("job", _draft.Group, _draft.Name));
     }, "Job created.");
-    private Task RunAsync() => ActAsync(async scheduler =>
+    private async Task RunAsync()
     {
-        var job = _job ?? throw new InvalidOperationException("Refresh this job before running it.");
-        await Commands.TriggerJobAsync(scheduler, job.Summary.Group, job.Summary.Name, _lifetime.Token, _parameters);
-        foreach (var field in job.ParameterSchema.Where(x => x.Sensitive)) _parameters.Remove(field.Name);
-    }, "Run requested. Running executions and native history below show the outcome.");
+        if (_acting || !_operate || _job is null || Context.ReadOnly || _identity?.Scheduler != Context.SchedulerName) return;
+        var job = _job;
+        var identity = _identity;
+        var scheduler = Context.SchedulerName;
+        _acting = true;
+        try
+        {
+            if ((Prepare || _receipt is not null) && !await Context.ConfirmAsync(JS, scheduler, L.Format("Run {0} again?", $"{job.Summary.Group} / {job.Summary.Name}"),
+                L.Format("The previous attempt may already have changed data. Start a new run on {0}?", Context.CommandTarget(scheduler)), L["Run now"])) return;
+            if (identity != _identity || scheduler != Context.SchedulerName || _lifetime.IsCancellationRequested || !_operate || Context.ReadOnly) return;
+            _receipt = null; _message = _error = null;
+            var receipt = await ManualRunReceipt.SubmitAsync(Commands, scheduler, new(job.Summary.Group, job.Summary.Name),
+                _lifetime.Token, new Dictionary<string, string>(_parameters));
+            if (identity == _identity && scheduler == Context.SchedulerName && !_lifetime.IsCancellationRequested)
+            {
+                _receipt = receipt;
+                await LoadAsync();
+            }
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { if (identity == _identity) _error = L.Format("Action failed. {0}", L[DashboardErrors.Describe(ex)]); }
+        finally
+        {
+            if (identity == _identity)
+                foreach (var field in job.ParameterSchema.Where(x => x.Sensitive)) _parameters.Remove(field.Name);
+            _acting = false;
+        }
+    }
     private bool SchedulesPaused => _job?.Summary.SchedulesPaused == true;
     private Task PauseResumeAsync() => ActAsync(async scheduler =>
     {
@@ -97,7 +131,7 @@ public partial class Job : IDisposable
     {
         if (_job is null || _acting) return;
         var job = _job.Summary; var scheduler = Context.SchedulerName;
-        if (!await JS.ConfirmAsync(L.Format("Delete {0}?", $"{job.Group} / {job.Name}"), L.Format("This permanently removes the job and all its triggers from {0}. Running jobs will continue.", scheduler), L["Delete job"], true)
+        if (!await Context.ConfirmAsync(JS, scheduler, L.Format("Delete {0}?", $"{job.Group} / {job.Name}"), L.Format("This permanently removes the job and all its triggers from {0}. Running jobs will continue.", Context.CommandTarget(scheduler)), L["Delete job"], true)
             || scheduler != Context.SchedulerName || _lifetime.IsCancellationRequested) return;
         await ActAsync(async selected =>
         {

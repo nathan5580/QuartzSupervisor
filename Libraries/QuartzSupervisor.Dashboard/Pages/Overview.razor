@@ -133,21 +133,31 @@ else
                             <a class="text-action" href="@Context.Url("timeline")"><DashboardIcon Name="timeline" />@L["Open timeline"] <DashboardIcon Name="next" /></a>
                         </div>
                     </div>
-                    <ActivityChart Scheduler="@_scheduler" Captured="_captured" Recent="_recent" Running="_running" />
+                    <ActivityChart Scheduler="@_scheduler" Captured="_captured" Recent="_recent" Running="_running"
+                                   Minutes="_minutes" MinutesChanged="ChangePeriod" FilterFailures="() => Filter(3)" FilteringFailures="@(_filter == 3)" />
                     <div class="filters activity-filters" role="group" aria-label="@L["Filter activity"]">
                         <button aria-pressed="@Pressed(0)" @onclick="() => Filter(0)">@L["Recent"]</button>
                         <button aria-pressed="@Pressed(1)" @onclick="() => Filter(1)">@L["Running"] <b>@_running.Count</b></button>
-                        <button aria-pressed="@Pressed(2)" @onclick="() => Filter(2)">@L["Failed in 24h"] <b class="@(_failures?.Page.Items.Count > 0 ? "failed-count" : "")">@FailureCount</b></button>
+                        <button aria-pressed="@Pressed(2)" title="@L["Always the last 24 hours, regardless of chart period."]" @onclick="() => Filter(2)">@L["Failed in 24h"] <b class="@(_failures?.Page.Items.Count > 0 ? "failed-count" : "")">@FailureCount</b></button>
                     </div>
-                    @if (_recent?.Available == false && _filter != 1)
+                    @if (_filter == 3)
                     {
-                        <p class="notice">@_recent.Message</p>
+                        <p class="chart-filter-label" role="status">@L.Format("Failures in chart period · {0}", ChartPeriod)</p>
                     }
-                    @if (!Activity.Any())
+                    <span class="sr-only" role="status" aria-atomic="true">@(_filter == 1 ? L.Format("Running jobs · {0}", _running.Count) : _filter == 2 ? L.Format("Failed in 24h · {0}", FailureCount) : "")</span>
+                    @if (FilteredHistory?.Available == false && _filter != 1 && FilteredHistory.Message is { } issue)
+                    {
+                        <p class="notice">@L[issue]</p>
+                    }
+                    @if (_filter == 3 && FilteredHistory is null)
+                    {
+                        <p role="status">@L["Loading execution…"]</p>
+                    }
+                    else if (!Activity.Any())
                     {
                         <div class="quiet-empty">
                             <DashboardIcon Name="pulse" />
-                            <p>@(_filter == 1 ? L["No jobs are running."] : _recent?.Available != true ? L["Execution history is unavailable."] : _filter == 2 ? L["No failures in the available history for this period."] : L["No executions recorded yet."])</p>
+                            <p>@(_filter == 1 ? L["No jobs are running."] : FilteredHistory?.Available != true ? L["Execution history is unavailable."] : _filter is 2 or 3 ? L["No failures in the available history for this period."] : L["No executions recorded yet."])</p>
                         </div>
                     }
                     else
@@ -157,7 +167,7 @@ else
                             {
                                 var live = run.CompletedUtc is null;
                                 var state = run.Status;
-                                <a class="run-row" data-state="@state" href="@RunUrl(run)" @key="run.Id">
+                                <a class="run-row" data-state="@state" href="@RunUrl(run)" @key="run.Id" @ref="_runLinks[run.Id]" @onclick="() => RememberRun(run.Id)">
                                     <span class="run-symbol"><DashboardIcon Name="@(live ? "pulse" : run.IsError ? "error" : run.Status == "Completed" ? "check" : "pause")" /></span>
                                     <span class="row-title"><strong>@run.JobName</strong><small>@run.JobGroup</small></span>
                                     <span class="run-state">@L[state]</span>
@@ -175,7 +185,7 @@ else
                             }
                         </div>
                         @if (TotalActivity > _take) { <button class="button-secondary show-more" @onclick="() => _take += 8">@L["Show more"]</button> }
-                        else if (_filter != 1 && (_filter == 2 ? _failures : _recent)?.Page.HasMore == true)
+                        else if (_filter != 1 && FilteredHistory?.Page.HasMore == true)
                         { <p class="help-text">@L["Open the timeline to browse an earlier period."]</p> }
                     }
                 </section>

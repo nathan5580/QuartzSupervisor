@@ -21,6 +21,7 @@ public partial class Jobs : IDisposable
     private DashboardPage<JobSummary> _page = new([], false, 0, 50);
     private readonly HashSet<DashboardKey> _selected = [];
     private IReadOnlyList<BulkResult> _outcomes = [];
+    private ManualRunReceipt? _receipt;
     private string _scheduler = "";
     private string? _error, _message;
     private bool _loading, _acting, _operate, _admin;
@@ -37,7 +38,7 @@ public partial class Jobs : IDisposable
         var scheduler = Context.SchedulerName;
         if (_scheduler != scheduler)
         {
-            _scheduler = scheduler; _page = new([], false, 0, 50); _selected.Clear();
+            _scheduler = scheduler; _page = new([], false, 0, 50); _selected.Clear(); _receipt = null;
             _operate = _admin = false; _message = null; _outcomes = [];
         }
         if (string.IsNullOrEmpty(scheduler)) return;
@@ -48,7 +49,9 @@ public partial class Jobs : IDisposable
             var admin = await Context.CanAsync(DashboardPermission.Administer, scheduler, _lifetime.Token);
             var page = await Queries.GetJobsAsync(scheduler, Search, Math.Max(0, Skip), _lifetime.Token, Group, State);
             if (request != _request || scheduler != Context.SchedulerName) return;
+            if (_operate != operate || _admin != admin) _selected.Clear();
             _operate = operate; _admin = admin; _page = page;
+            if (!operate) _receipt = null;
             _selected.IntersectWith(page.Items.Select(x => new DashboardKey(x.Group, x.Name)));
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
@@ -56,8 +59,11 @@ public partial class Jobs : IDisposable
         {
             if (request != _request) return;
             _error = L.Format("Jobs unavailable. {0}", L[DashboardErrors.Describe(ex)]);
-            _operate = _admin = false;
+            if (_receipt is not null && ex is not UnauthorizedAccessException)
+                _error += " " + L[CommandOutcome.Unknown];
+            _operate = _admin = false; _receipt = null;
             _page = new([], false, 0, 50); _selected.Clear();
+            if (ex is UnauthorizedAccessException) { _outcomes = []; _message = null; }
         }
         finally { if (request == _request) _loading = false; }
     }
@@ -78,6 +84,7 @@ public partial class Jobs : IDisposable
     private async Task RunAsync(JobSummary job)
     {
         var scheduler = _scheduler;
+        if (_acting || !_operate || Context.ReadOnly || scheduler != Context.SchedulerName) return;
         await ActAsync(async () =>
         {
             var details = await Queries.GetJobAsync(scheduler, job.Group, job.Name, _lifetime.Token)
@@ -86,30 +93,39 @@ public partial class Jobs : IDisposable
             if (details.ParameterSchema.Count > 0) Navigation.NavigateTo(JobUrl(job, true));
             else
             {
-                await Commands.TriggerJobAsync(scheduler, job.Group, job.Name, _lifetime.Token);
-                if (scheduler == Context.SchedulerName) _message = L.Format("Run requested for {0}. Open its details to follow execution.", job.Name);
+                var key = new DashboardKey(job.Group, job.Name);
+                if (_receipt?.Job == key && !await Context.ConfirmAsync(JS, scheduler, L.Format("Run {0} again?", $"{job.Group} / {job.Name}"),
+                    L.Format("The previous attempt may already have changed data. Start a new run on {0}?", Context.CommandTarget(scheduler)), L["Run now"])) return;
+                if (_lifetime.IsCancellationRequested || scheduler != Context.SchedulerName || !_operate || Context.ReadOnly) return;
+                _receipt = null;
+                var receipt = await ManualRunReceipt.SubmitAsync(Commands, scheduler, key, _lifetime.Token);
+                if (scheduler == Context.SchedulerName && !_lifetime.IsCancellationRequested) _receipt = receipt;
             }
         });
     }
     private async Task BulkAsync(string action, JobSummary? single = null)
     {
+        if (_acting) return;
         var keys = single is null ? _selected.ToArray() : [new DashboardKey(single.Group, single.Name)];
         var scheduler = _scheduler;
         if (keys.Length == 0) return;
         if (action == "delete")
         {
             var selection = keys.Length == 1 ? $"{keys[0].Group} / {keys[0].Name}" : L.Format("{0} jobs", keys.Length);
-            if (!await JS.ConfirmAsync(L.Format("Delete {0}?", selection), L.Format("Permanently remove the selected jobs and their triggers from {0}.", scheduler), L["Delete"], true)) return;
+            if (!await Context.ConfirmAsync(JS, scheduler, L.Format("Delete {0}?", selection), L.Format("Permanently remove the selected jobs and their triggers from {0}.", Context.CommandTarget(scheduler)), L["Delete"], true)) return;
         }
         if (_lifetime.IsCancellationRequested) return;
-        if (scheduler != Context.SchedulerName) return;
+        if (scheduler != Context.SchedulerName || _acting || (single is null && !_selected.SetEquals(keys))) return;
+        _outcomes = [];
         await ActAsync(async () =>
         {
             var outcomes = await Commands.BulkJobsAsync(scheduler, keys, action, _lifetime.Token);
             if (scheduler != Context.SchedulerName) return;
             _outcomes = outcomes;
             _message = L.Format("{0} of {1} job actions succeeded.", _outcomes.Count(x => x.Succeeded), _outcomes.Count);
-            foreach (var result in _outcomes.Where(x => x.Succeeded)) _selected.Remove(new(result.Group, result.Name));
+            // Only a known rejection may remain preselected. Never replay a completed or ambiguous write.
+            foreach (var result in _outcomes.Where(x => x.Succeeded || x.Error == CommandOutcome.Unknown))
+                _selected.Remove(new(result.Group, result.Name));
         });
     }
     private async Task ActAsync(Func<Task> action)

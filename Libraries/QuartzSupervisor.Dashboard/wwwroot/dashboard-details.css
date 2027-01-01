@@ -138,3 +138,8 @@
     .schedule-identity label { overflow-wrap: anywhere; }
     .detail-page .detail-list { grid-template-columns: minmax(0,1fr); }
 }
+
+.schedule-effects { font-size: 13px; overflow-wrap: anywhere; color: var(--muted); }
+.schedule-effects p { margin: 4px 0; }
+.schedule-effects strong { color: var(--text); }
+.schedule-review .preview-list .repeated-clock { color: var(--warning); font-weight: 650; }

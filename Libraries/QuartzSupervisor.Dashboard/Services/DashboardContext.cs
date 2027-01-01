@@ -13,6 +13,7 @@ public sealed class DashboardContext
     private readonly ISchedulerDashboardAccess _access;
     private readonly string _applicationPath;
     private string schedulerName = "";
+    private long _selectionRevision;
 
     public DashboardContext(NavigationManager navigation, IHttpContextAccessor http, QuartzSupervisorOptions options,
         ISchedulerDashboardAccess access) : this(navigation, http, options, access, null) { }
@@ -37,6 +38,7 @@ public sealed class DashboardContext
         set
         {
             if (schedulerName == value) return;
+            ++_selectionRevision;
             schedulerName = value;
             Changed?.Invoke();
         }
@@ -44,6 +46,8 @@ public sealed class DashboardContext
 
     internal string SkipLink => new Uri(_navigation.Uri).PathAndQuery + "#main-content";
     public string RootPath => _applicationPath + _options.Path;
+    internal (string Scheduler, string Id, int Take)? LastIncident { get; set; }
+    internal (string Scheduler, string Execution, int Take)? LastOverviewRun { get; set; }
     internal bool ArchiveAvailable { get; }
     internal bool AlertsEnabled => _options.Management.Alerts.Enabled;
     internal ArchiveOptions Archive => _options.Management.Archive;
@@ -80,11 +84,32 @@ public sealed class DashboardContext
         var page => page
     };
 
+    internal string CommandTarget(string scheduler)
+    {
+        var api = _options.Management.Apis.FirstOrDefault(a => a.Contains(scheduler));
+        var environment = api?.Environment ?? (api is not null || _options.Management.RemoteClients.ContainsKey(scheduler) ? "Remote" : "Local");
+        return $"{environment} · {scheduler}";
+    }
+
+    internal async Task<bool> ConfirmAsync(Microsoft.JSInterop.IJSRuntime js, string scheduler, string title,
+        string detail, string action, bool destructive = false)
+    {
+        if (ReadOnly || SchedulerName != scheduler) return false;
+        var revision = _selectionRevision;
+        var address = _navigation.Uri;
+        return await js.ConfirmAsync(title, detail, action, destructive)
+            && revision == _selectionRevision && _navigation.Uri == address && SchedulerName == scheduler && !ReadOnly;
+    }
+
     internal void UpdateSchedulers(IReadOnlyList<SchedulerSummary> schedulers)
     {
         Schedulers = schedulers;
         if (string.IsNullOrWhiteSpace(schedulerName) || ShowDirectory && Selected is null)
-            schedulerName = schedulers.FirstOrDefault(s => !s.IsEndpoint)?.Name ?? "";
+        {
+            var next = schedulers.FirstOrDefault(s => !s.IsEndpoint)?.Name ?? "";
+            if (next != schedulerName) ++_selectionRevision;
+            schedulerName = next;
+        }
         Changed?.Invoke();
     }
     public event Action? Changed;
@@ -125,7 +150,7 @@ public sealed class DashboardContext
         var page = current.AbsolutePath.StartsWith(RootPath + "/", StringComparison.OrdinalIgnoreCase)
             ? current.AbsolutePath[(RootPath.Length + 1)..] : "";
         var query = QueryHelpers.ParseQuery(current.Query).ToDictionary(pair => pair.Key, pair => (string?)pair.Value.ToString());
-        foreach (var key in new[] { "group", "name", "id", "skip", "historySkip", "create", "run", "jobGroup", "jobName" }) query.Remove(key);
+        foreach (var key in new[] { "group", "name", "id", "skip", "historySkip", "create", "run", "prepare", "jobGroup", "jobName" }) query.Remove(key);
         if (page == "schedulers") page = "";
         if (page is "job" or "trigger" or "execution") page = page == "job" ? "jobs" : page == "trigger" ? "triggers" : "timeline";
         _navigation.NavigateTo(Url(page, name, query));
@@ -134,7 +159,11 @@ public sealed class DashboardContext
     internal void SynchronizeSelection()
     {
         var query = QueryHelpers.ParseQuery(new Uri(_navigation.Uri).Query);
-        if (query.TryGetValue("scheduler", out var selected) && !string.IsNullOrWhiteSpace(selected)) schedulerName = selected.ToString();
+        if (query.TryGetValue("scheduler", out var selected) && !string.IsNullOrWhiteSpace(selected))
+        {
+            if (schedulerName != selected.ToString()) ++_selectionRevision;
+            schedulerName = selected.ToString();
+        }
         Changed?.Invoke();
     }
 }

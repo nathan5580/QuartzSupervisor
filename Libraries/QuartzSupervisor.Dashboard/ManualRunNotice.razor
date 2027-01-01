@@ -1,0 +1,78 @@
+@implements IDisposable
+@inject ISchedulerDashboardQueries Queries
+@inject DashboardContext Context
+
+@if (!_denied && Scheduler == Context.SchedulerName)
+{
+    <LiveRefresh Scheduler="@Scheduler" Refresh="CheckAsync" Enabled="@(_watching && !_checking)" PollSeconds="3" />
+    <div class="notice manual-run-notice @Tone" role="status">
+        <strong>@Job.Group / @Job.Name</strong> · @L["Manual run"] ·
+        @if (_run is not null)
+        {
+            <a class="entity-link" href="@ExecutionUrl">@L[_run.Status] · @L["Execution details"]</a>
+        }
+        else
+        {
+            @if (Accepted) { <span>@L["Run requested"]</span> }
+            @if (!Accepted || !_watching) { <span>@L["Result not confirmed"]</span> }
+            <a class="text-action" href="@HistoryUrl">@L["Execution history"]</a>
+        }
+        @if (_run is null && Trigger is not null)
+        {
+            <button type="button" class="button-quiet" @onclick="CheckAsync" disabled="@_checking">@L["Check status"]</button>
+        }
+        @if (_run is null && (!Accepted || !_watching))
+        {
+            <p>@L["Check the job history before requesting another run."]</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Scheduler { get; set; } = "";
+    [Parameter, EditorRequired] public DashboardKey Job { get; set; } = default!;
+    [Parameter] public string? Trigger { get; set; }
+    [Parameter] public bool Accepted { get; set; }
+    private readonly CancellationTokenSource _stop = new();
+    private readonly DateTimeOffset _until = DateTimeOffset.UtcNow.AddSeconds(30);
+    private DashboardExecution? _run;
+    private bool _denied, _checking, _watching;
+    private string Tone => _run is { IsError: true } ? "notice-error" :
+        _run?.Status == "Completed" || (Accepted && _watching) ? "notice-success" : "";
+    private string HistoryUrl => Context.Url("job", Scheduler, new Dictionary<string, string?> { ["group"] = Job.Group, ["name"] = Job.Name });
+    private string ExecutionUrl => Context.Url("execution", Scheduler, new Dictionary<string, string?> { ["id"] = _run?.Id });
+
+    protected override Task OnInitializedAsync()
+    {
+        _watching = Trigger is not null;
+        return CheckAsync();
+    }
+
+    private async Task CheckAsync()
+    {
+        if (_checking || Trigger is null || _stop.IsCancellationRequested || Context.SchedulerName != Scheduler) return;
+        _checking = true;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        limit.CancelAfter(TimeSpan.FromSeconds(10));
+        try
+        {
+            var running = await Queries.GetRunningAsync(Scheduler, limit.Token);
+            var history = await Queries.GetHistoryAsync(Scheduler, new ExecutionFilter
+            {
+                JobGroup = Job.Group, JobName = Job.Name, TriggerGroup = SchedulerDashboardCommands.ManualRunTriggerGroup,
+                TriggerName = Trigger, Take = 2
+            }, limit.Token);
+            if (_stop.IsCancellationRequested) return;
+            var observation = ManualRunReceipt.Match(Scheduler, Job, Trigger, running, history);
+            _run = observation.Run;
+            _watching = _run is { CompletedUtc: null } || (_run is null && Accepted && history.Available &&
+                !observation.Ambiguous && DateTimeOffset.UtcNow < _until);
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+        catch (UnauthorizedAccessException) { _denied = true; _run = null; _watching = false; }
+        catch (Exception) { _run = null; _watching = false; }
+        finally { _checking = false; }
+    }
+
+    public void Dispose() { _stop.Cancel(); _stop.Dispose(); }
+}

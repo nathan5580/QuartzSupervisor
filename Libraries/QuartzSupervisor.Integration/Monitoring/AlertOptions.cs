@@ -9,6 +9,8 @@ public enum WebhookFormat { Json, Slack, Teams, Discord }
 public sealed record SupervisorAlert(string Id, string Scheduler, AlertKind Kind, string? Target, string Summary,
     DateTimeOffset OpenedUtc, DateTimeOffset? ResolvedUtc = null)
 {
+    // Only the in-process UI can use this structured key. It is never sent to destinations.
+    internal DashboardKey? Resource { get; init; }
     public bool Active => ResolvedUtc is null;
 }
 
@@ -96,6 +98,7 @@ public sealed class AlertOptions
 
 internal sealed class AlertWebhook(Uri uri, WebhookFormat format) : IAlertDestination
 {
+    internal string Channel => format.ToString();
     // Do not pass webhook URLs (which may themselves be secrets) through host HttpClient logging.
     private static readonly HttpClient _client = new(new SocketsHttpHandler
     {

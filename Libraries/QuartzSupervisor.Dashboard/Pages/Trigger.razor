@@ -83,8 +83,8 @@
                         }
                         <div id="schedule-options" class="@(_moreSettings || _draft.Kind == "Once" ? "expanded" : null)">
                             <div class="schedule-settings">
-                                <div class="form-field"><label for="trigger-start">@L["Start (UTC)"]</label><input id="trigger-start" type="datetime-local" @bind="_start" @bind:format="yyyy-MM-ddTHH:mm" /></div>
-                                <div class="form-field"><label for="trigger-end">@L["End (UTC, optional)"]</label><input id="trigger-end" type="datetime-local" @bind="_end" @bind:format="yyyy-MM-ddTHH:mm" /></div>
+                                <div class="form-field"><label for="trigger-start">@L["Start (UTC)"]</label><input id="trigger-start" type="datetime-local" @bind="_start" step="any" /></div>
+                                <div class="form-field"><label for="trigger-end">@L["End (UTC, optional)"]</label><input id="trigger-end" type="datetime-local" @bind="_end" step="any" /></div>
                                 <div class="form-field"><label for="trigger-priority">@L["Priority"]</label><input id="trigger-priority" type="number" @bind="_draft.Priority" min="1" max="10000" step="1" required /></div>
                                 <div class="form-field"><label for="trigger-calendar">@L["Exclusion calendar"]</label><select id="trigger-calendar" @bind="_draft.CalendarName"><option value="">@L["None"]</option>@foreach (var calendar in _calendars) { <option value="@calendar.Definition.Name">@calendar.Definition.Name</option> }</select></div>
                                 <div class="form-field"><label for="trigger-misfire">@L["Misfire policy"]</label><select id="trigger-misfire" @bind="_draft.Misfire">@foreach (var policy in Misfires) { <option value="@policy">@policy</option> }</select></div>
@@ -130,11 +130,18 @@
                         @if (ReviewZone is { } reviewZone)
                         {
                             <p class="help-text">@CronPattern.Read(_review.CronExpression).Describe(L) · @reviewZone.Id</p>
-                            @if (_preview.Select(t => reviewZone.GetUtcOffset(t)).Distinct().Skip(1).Any())
+                            @if (ClockChange(reviewZone, _preview) is { } warning)
                             {
-                                <p class="notice" role="status">@L["The UTC offset changes during this preview. Check local and UTC times before saving."]</p>
+                                <p class="notice" role="status">@L[warning]</p>
                             }
                         }
+                        <div class="schedule-effects">
+                            @if (_review.CalendarName is { } calendar)
+                            {
+                                <p>@L.Format("Dates excluded by {0} are omitted.", calendar)</p>
+                            }
+                            <p><strong>@L["Misfire policy"] · @_review.Misfire</strong> @L[MisfireHint(_review.Misfire)]</p>
+                        </div>
                         @if (_preview.Count == 0) { <p class="notice">@L["No future fire times. Check the start/end dates, cron expression, and exclusions before saving."]</p> }
                         else
                         {
@@ -150,7 +157,11 @@
                                         }
                                         @if (ReviewZone is { } zone && zone.Id != "UTC")
                                         {
-                                            <strong>@TimeZoneInfo.ConvertTime(time, zone).ToString("dd MMM yyyy HH:mm:ss zzz", L.Culture)</strong>
+                                            <strong><time datetime="@time.ToString("O")">@TimeZoneInfo.ConvertTime(time, zone).ToString("dd MMM yyyy HH:mm:ss zzz", L.Culture)</time></strong>
+                                            @if (zone.IsAmbiguousTime(time))
+                                            {
+                                                <span class="repeated-clock">@L["Repeated local time"]</span>
+                                            }
                                         }
                                         <span>@Time(time)</span>
                                     </li>
@@ -201,6 +212,33 @@
 
 
 @code {
+    internal static string? ClockChange(TimeZoneInfo zone, IReadOnlyList<DateTimeOffset> times)
+    {
+        if (times.Count < 2) return null;
+        var offsets = times.Select(zone.GetUtcOffset).ToArray();
+        var forward = false;
+        var backward = false;
+        for (var i = 1; i < offsets.Length; i++)
+        {
+            forward |= offsets[i] > offsets[i - 1];
+            backward |= offsets[i] < offsets[i - 1];
+        }
+        if (forward && backward) return "The UTC offset changes during this preview. Check local and UTC times before saving.";
+        if (forward) return "Clocks move forward. Some local times do not exist. Check the UTC instants below.";
+        if (backward) return "Clocks move back. Some local times occur twice. Check the offsets below.";
+        return null;
+    }
+
+    private static string MisfireHint(string policy) => policy switch
+    {
+        "DoNothing" => "Skip missed starts and wait for the next scheduled time.",
+        "FireNow" or "FireAndProceed" => "Request an immediate start after a missed firing.",
+        "IgnoreMisfires" => "Missed starts can run in quick succession.",
+        "NextWithRemainingCount" or "NextWithExistingCount" => "Resume at the next scheduled time.",
+        "NowWithRemainingCount" or "NowWithExistingCount" => "Resume immediately after a missed firing.",
+        _ => "Quartz chooses the recovery behavior for this trigger type."
+    };
+
     private RenderFragment CancelButton => @<text>
         @if (Create) { <a class="button-quiet" href="@Context.Url("triggers")">@L["Cancel"]</a> } else { <button class="button-quiet" disabled="@_acting" @onclick="CancelEdit">@L["Cancel editing"]</button> }
     </text>;

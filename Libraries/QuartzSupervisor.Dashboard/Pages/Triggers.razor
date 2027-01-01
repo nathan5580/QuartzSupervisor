@@ -8,7 +8,7 @@
     <RecordFilters Page="triggers" Search="@Search" Group="@Group" State="@State" />
     @if (_loading && _page.Items.Count == 0) { <p role="status" class="text-muted">@L["Refreshing triggers…"]</p> }
     @if (_error is not null) { <p class="notice notice-error" role="alert">@_error <button class="button-quiet" @onclick="LoadAsync">@L["Retry"]</button></p> }
-    @if (_message is not null) { <p class="notice notice-success" role="status">@_message</p> }
+    @if (_message is not null) { <p class="notice @(_outcomes.Any(x => !x.Succeeded) ? null : "notice-success")" role="status">@_message</p> }
     @if (_selected.Count > 0)
     {
         var selectedRows = _page.Items.Where(x => _selected.Contains(new(x.Group, x.Name))).ToArray();
@@ -20,7 +20,7 @@
             <button class="button-quiet" @onclick="() => _selected.Clear()">@L["Clear selection"]</button>
         </section>
     }
-    @if (_outcomes.Any(x => !x.Succeeded)) { <div class="notice notice-error" role="alert"><strong>@L["Some triggers were not changed"]</strong><ul>@foreach (var result in _outcomes.Where(x => !x.Succeeded)) { <li>@result.Group / @result.Name: @result.Error</li> }</ul><p>@L["Successful actions were retained. Retry only the remaining selection."]</p></div> }
+    <BulkOutcome Results="_outcomes" Refresh="LoadAsync" Busy="_acting" />
     <section class="table-panel" aria-label="@L["Registered triggers"]" aria-busy="@((_loading || _acting) ? "true" : "false")">
         <div class="table-scroll" tabindex="0" role="region" aria-label="@L["Trigger table"]"><table class="record-table">
             <caption class="sr-only">@L.Format("Triggers for {0}. Times shown in UTC.", Context.SchedulerName)</caption>

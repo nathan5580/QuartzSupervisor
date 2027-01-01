@@ -46,7 +46,9 @@ The language choice uses a path-scoped preference cookie. A language change relo
 
 ## Read the first screen
 
-The scheduler header shows its state and the last update in UTC. The next task opens its job, and the calendar link below opens the trigger. Select **Running** to see progress or **Failed in 24h** to investigate a failure. The chart's period changes the bars independently of the 24-hour failure filter.
+The scheduler header shows its state and the last update in UTC. The next task opens its job, and the calendar link below opens the trigger. Select **Running** to see progress or **Failed in 24h** to investigate a failure. Select the failed count in the chart legend to restrict the list to its selected period. **Failed in 24h** always shows the last day of available history. The URL keeps the active filter and period when you return from a run. A plus sign marks a lower bound. A dash means that history is unavailable. Switch to duration to see whether p95 covers individual outcomes or is the highest p95 of the displayed intervals.
+
+Practice in the [five-minute exercise](../Samples/Browser/README.md#five-minute-operator-exercise). The browser playground simulates a successful correction. The .NET example deliberately keeps its validation job in failure.
 
 On a tablet the schedule sits beside activity. On a phone, expand **Up next** to see the rest of the schedule. Tap **Filters** in the multi-API view to choose services or isolate those that need attention. Short screens put the time and job side by side. Compact mode also reduces row spacing on larger screens.
 
@@ -55,7 +57,7 @@ On a tablet the schedule sits beside activity. On a phone, expand **Up next** to
 1. Open a job, select **Add trigger** and supply a name. You can also start from **Triggers**, choose **Create trigger** and select **Browse jobs**. Search and choose an existing job to fill both the name and group without leaving your draft. Definition editing requires administration access.
 2. Select a cron preset. Try **Monday to Friday**, **08:30**, **Europe/Luxembourg**. The resulting Quartz expression is `0 30 8 ? * MON-FRI`. The time zone is stored separately.
 3. Choose an exclusion calendar for holidays. On phones, expand **Dates, priority, calendar and misfires** to edit these settings. A weekday preset only filters weekends.
-4. Review the projected starts. The review uses Quartz, the selected calendar, the start and end bounds and the time zone. The inline pattern hint ignores exclusions. The review flags changes of UTC offset in the returned dates.
+4. Review the projected starts. The review uses Quartz, the selected calendar, the start and end bounds and the time zone. The inline pattern hint ignores exclusions. The review flags changes of UTC offset between the returned dates and repeated local times. Compare each local time with its UTC instant. The recovery note describes the selected misfire policy. The dates show normal scheduled starts.
 5. Check simultaneous starts. Quartz Supervisor compares up to ten projected instants against up to 25 other active triggers of the same job. The comparison can be partial or unavailable. It checks exact coincidences, so also consider run duration, retries and available concurrency.
 6. Check the highlighted changes beside the proposed dates. Use **Back to editing** to keep your draft, or save the reviewed schedule. The server checks authorization and the existing revision again. Reopen an externally changed trigger before applying a new edit.
 

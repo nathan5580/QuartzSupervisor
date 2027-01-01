@@ -282,13 +282,16 @@ internal sealed class DashboardAudit(ILogger<DashboardAudit> logger, IOptions<Sc
     internal async Task Record(string actor, string scheduler, string action, string target, bool succeeded, Exception? error)
     {
         static string Bounded(string text) => new(text.Take(512).Where(c => !char.IsControl(c)).ToArray());
-        var entry = new DashboardAuditEntry(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, Bounded(actor), Bounded(scheduler), action, Bounded(target), succeeded, error?.GetType().Name);
+        var errorCode = error is not null && CommandOutcome.Explain(error) == CommandOutcome.Unknown
+            ? CommandOutcome.Unconfirmed : error?.GetType().Name;
+        var entry = new DashboardAuditEntry(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, Bounded(actor), Bounded(scheduler), action, Bounded(target), succeeded, errorCode);
+        var status = CommandOutcome.AuditStatus(entry);
         lock (_entries) { _entries.Enqueue(entry); while (_entries.Count > options.Value.AuditCapacity) _entries.Dequeue(); }
         recorder.Audit(entry);
         if (options.Value.Telemetry) SupervisorTelemetry.Commands.Add(1, new KeyValuePair<string, object?>("action", action),
-            new KeyValuePair<string, object?>("outcome", succeeded ? "accepted" : "rejected"));
+            new KeyValuePair<string, object?>("outcome", status));
         if (error is not UnauthorizedAccessException)
-            journal.Write(scheduler, DashboardLogCategory.Command, action + (succeeded ? " accepted" : " rejected"),
+            journal.Write(scheduler, DashboardLogCategory.Command, action + " " + status,
                 entry.Target, succeeded ? LogLevel.Information : LogLevel.Warning);
         logger.LogInformation("Dashboard audit {Actor} {Scheduler} {Action} {Target} {Succeeded} {ErrorType}", entry.Actor, entry.SchedulerName, action, entry.Target, succeeded, entry.Error);
         if (options.Value.AuditSink is { } sink)

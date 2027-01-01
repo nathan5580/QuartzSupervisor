@@ -1,6 +1,46 @@
-# Move to 1.0.0-rc.1
+# Move to 1.0.0-rc.2
 
-Install [the release candidate from NuGet.org](https://www.nuget.org/packages/QuartzSupervisor/1.0.0-rc.1). Keep all direct `QuartzSupervisor*` references on the same candidate version. For a first installation, follow [Start here](../README.md#start-here).
+## RC2 pilot
+
+Use the verified RC2 feed. To build it locally from the complete checkout, run the following in a fresh working tree with the .NET 11 SDK.
+
+```sh
+dotnet build QuartzSupervisor.slnx -c Release
+for project in Libraries/*/*.csproj; do
+  dotnet pack "$project" -c Release --no-build -o artifacts/packages || exit 1
+done
+GITHUB_SHA=$(git rev-parse HEAD) python3 scripts/verify-packages.py
+feed="$PWD/artifacts/release"
+```
+
+With a prebuilt kit, set `feed` to the absolute path of its extracted `NuGet` folder instead. Verify the manifest with `(cd "$feed" && shasum -a 256 -c SHA256SUMS)`. Install the viewer in a new directory and run the in-memory example on loopback.
+
+```sh
+dotnet tool install QuartzSupervisor.Tool --version 1.0.0-rc.2 --source "$feed" --tool-path ./pilot-tools
+./pilot-tools/quartz-supervisor --demo
+```
+
+For an embedded pilot, add the following to a test copy of the web project inside its existing `Project` element. Keep the usual sources for third-party dependencies. Update any existing direct references rather than adding duplicates.
+
+```xml
+<PropertyGroup>
+  <RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);$(PilotFeed)</RestoreAdditionalProjectSources>
+</PropertyGroup>
+<ItemGroup>
+  <PackageReference Include="QuartzSupervisor" Version="1.0.0-rc.2" />
+</ItemGroup>
+```
+
+Run `dotnet restore -p:PilotFeed="$feed"` then `dotnet build --no-restore`. Use the host's normal authentication, mount path and per-service credentials. Keep a copy of the previous binaries, configuration and package lock file.
+
+1. For the first two business days, observe in read-only mode. Check each API alias, permissions, history coverage, notification delivery and archive health. Exercise a disconnect and a stale source. Confirm that protected data stays hidden.
+2. On days three to five, grant operations only for an isolated test workload. Have five operators diagnose an incident. Record elapsed time, target, action and observed result. Require four of five to reach the right diagnosis within one minute and zero unintended commands.
+3. Stop on unauthorized access, duplicate commands, misleading recovery, loss of protected data or silent observation gaps. Disable writes, preserve the audit trail and restore the previous host and configuration. Verify login, live updates and a read-only query on each API. Reconcile any uncertain operation against the scheduler before retrying. Reverting the viewer cannot undo scheduler changes.
+4. Record the go/no-go decision. A stable release requires a separate version, fresh package checks and explicit publication. After publication test a clean installation, then check the service and its monitoring again at 24 and 72 hours.
+
+## Published version
+
+[RC1 remains available from NuGet.org](https://www.nuget.org/packages/QuartzSupervisor/1.0.0-rc.1). Keep all direct `QuartzSupervisor*` references on the same candidate version. For a first installation, follow [Start here](../README.md#start-here).
 
 ## Choose where it runs
 
@@ -16,7 +56,7 @@ CI installs the dashboard into clean .NET 10 and 11 applications. It runs the mu
 
 ## Existing installations
 
-The longer `AddQuartzSupervisorDashboard` and `UseQuartzSupervisorDashboard` entry points still work. Register a single dashboard and keep the original mount path. The current CI compares the exported .NET package APIs against the 0.2.0 and 0.8.0 source baselines. This checks API compatibility. Operational defaults still need review.
+The longer `AddQuartzSupervisorDashboard` and `UseQuartzSupervisorDashboard` entry points still work. Register a single dashboard and keep the original mount path. The current CI compares the exported .NET package APIs against the 0.2.0, 0.8.0 and 1.0.0-rc.1 source baselines. This checks API compatibility. Operational defaults still need review.
 
 | Check | Action |
 | --- | --- |

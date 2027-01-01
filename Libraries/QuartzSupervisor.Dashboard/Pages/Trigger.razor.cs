@@ -163,7 +163,7 @@ public partial class Trigger : IDisposable
     {
         if (_trigger is null || _acting) return;
         var trigger = _trigger.Summary; var scheduler = Context.SchedulerName;
-        if (!await JS.ConfirmAsync(L.Format("Delete {0}?", $"{trigger.Group} / {trigger.Name}"), L.Format("This permanently removes the trigger from {0}. Its job is also removed if it is non-durable and has no other triggers.", scheduler), L["Delete trigger"], true)
+        if (!await Context.ConfirmAsync(JS, scheduler, L.Format("Delete {0}?", $"{trigger.Group} / {trigger.Name}"), L.Format("This permanently removes the trigger from {0}. Its job is also removed if it is non-durable and has no other triggers.", Context.CommandTarget(scheduler)), L["Delete trigger"], true)
             || scheduler != Context.SchedulerName || _lifetime.IsCancellationRequested) return;
         await ActAsync(async selected =>
         {

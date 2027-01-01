@@ -6,13 +6,16 @@ using Microsoft.Extensions.Options;
 namespace QuartzSupervisor.Integration;
 
 internal sealed record Observation(string Scheduler, string Status, IReadOnlyList<DashboardExecution> Finished,
-    IReadOnlyList<DashboardExecution> Running, int? Capacity, bool HistoryAvailable);
+    IReadOnlyList<DashboardExecution> Running, int? Capacity, bool HistoryAvailable, bool Truncated = false);
+
+internal sealed record AlertSnapshot(IReadOnlyList<SupervisorAlert> Items, bool Partial, DateTimeOffset? ObservedUtc);
 
 /// <summary>Open each incident once. Maintain the local record even when notification delivery is paused.</summary>
 internal sealed class AlertLedger(IOptions<SchedulerDashboardOptions> options, SupervisorRecorder recorder, ILogger<AlertLedger> logger)
 {
     private readonly AlertOptions _rules = options.Value.Alerts;
     private readonly object _gate = new();
+    private readonly Dictionary<string, (DateTimeOffset At, bool Partial)> _coverage = new(StringComparer.Ordinal);
     private readonly Dictionary<Key, SupervisorAlert> _active = [];
     private readonly Queue<SupervisorAlert> _resolved = new();
     private readonly Dictionary<Key, DateTimeOffset> _lastSent = [];
@@ -23,11 +26,18 @@ internal sealed class AlertLedger(IOptions<SchedulerDashboardOptions> options, S
     private readonly record struct Key(string Scheduler, AlertKind Kind, string? Group = null, string? Target = null);
     internal Channel<SupervisorAlert> Notifications { get; } = Channel.CreateBounded<SupervisorAlert>(256);
 
-    internal IReadOnlyList<SupervisorAlert> Read(string scheduler)
+    internal IReadOnlyList<SupervisorAlert> Read(string scheduler) => Snapshot(scheduler).Items;
+
+    internal AlertSnapshot Snapshot(string scheduler)
     {
         lock (_gate)
-            return _active.Values.Where(a => a.Scheduler == scheduler).OrderByDescending(a => a.OpenedUtc)
-                .Concat(_resolved.Reverse().Where(a => a.Scheduler == scheduler)).Take(500).ToArray();
+        {
+            var rows = _active.Values.Where(a => a.Scheduler == scheduler).OrderByDescending(a => a.OpenedUtc)
+                .Concat(_resolved.Reverse().Where(a => a.Scheduler == scheduler)).Take(501).ToArray();
+            var known = _coverage.TryGetValue(scheduler, out var sample);
+            var stale = !known || DateTimeOffset.UtcNow - sample.At > _rules.Interval * 2 + TimeSpan.FromSeconds(10);
+            return new(rows.Take(500).ToArray(), stale || sample.Partial || rows.Length > 500, known ? sample.At : null);
+        }
     }
 
     internal void Misfire(string scheduler, string group, string trigger, DateTimeOffset now)
@@ -44,19 +54,29 @@ internal sealed class AlertLedger(IOptions<SchedulerDashboardOptions> options, S
 
     internal void Availability(string scheduler, bool online, DateTimeOffset now)
     {
-        if (!_rules.Enabled || !_rules.Offline) return;
-        lock (_gate) Set(new(scheduler, AlertKind.Offline), !online, "The scheduler could not be reached.", now);
+        if (!_rules.Enabled) return;
+        lock (_gate)
+        {
+            if (!online) _coverage.Remove(scheduler);
+            if (_rules.Offline) Set(new(scheduler, AlertKind.Offline), !online, "The scheduler could not be reached.", now);
+        }
     }
 
     internal void Observe(Observation sample, DateTimeOffset now)
     {
         if (!_rules.Enabled) return;
         var scheduler = sample.Scheduler;
+        // An older page is harmless if the returned starts already span the rule's window.
+        var oldest = sample.Truncated && sample.Finished.Count > 0 ? sample.Finished.Min(r => r.StartedUtc) : now;
+        var incompleteWindow = sample.Truncated && oldest >= now - _rules.Window;
         var observed = sample.Finished.Where(r => r.CompletedUtc >= now - _rules.Window && r.Status is not ("Cancelled" or "Skipped"))
             .OrderByDescending(r => r.CompletedUtc).ToArray();
         lock (_gate)
         {
             Availability(scheduler, true, now);
+            if (_coverage.Count >= 10000 && !_coverage.ContainsKey(scheduler)) _coverage.Remove(_coverage.Keys.First());
+            _coverage[scheduler] = (now, !sample.HistoryAvailable || incompleteWindow ||
+                (sample.Truncated && _rules.Expected.Any(w => w.Scheduler == scheduler && oldest >= now - w.MaximumSilence)));
             if (_rules.Standby)
                 Set(new(scheduler, AlertKind.Standby), sample.Status == "Standby", "Scheduling is paused.", now);
 
@@ -91,11 +111,14 @@ internal sealed class AlertLedger(IOptions<SchedulerDashboardOptions> options, S
                 Announce(key, _active[key], now);
 
             if (!sample.HistoryAvailable) return;
-            if (_rules.ErrorRatePercent is { } percent)
+            // History is ordered by start, not by completion. A missing page can change both a
+            // rate and a failure streak. Do not recover these rules without sufficient evidence.
+            if (!incompleteWindow && _rules.ErrorRatePercent is { } percent)
             {
                 var rate = observed.Length == 0 ? 0 : 100d * observed.Count(r => r.IsError) / observed.Length;
-                Set(new(scheduler, AlertKind.ErrorRate), observed.Length >= _rules.MinimumRuns && rate >= percent,
-                    $"The execution error rate reached {rate:0.#}%.", now);
+                if (observed.Length >= _rules.MinimumRuns)
+                    Set(new(scheduler, AlertKind.ErrorRate), rate >= percent,
+                        $"The execution error rate reached {rate:0.#}%.", now);
             }
             foreach (var watch in _rules.Expected.Where(w => w.Scheduler == scheduler))
             {
@@ -103,10 +126,13 @@ internal sealed class AlertLedger(IOptions<SchedulerDashboardOptions> options, S
                 var latest = sample.Finished.Concat(sample.Running).Where(r => r.JobName == watch.Job && r.JobGroup == watch.Group)
                     .Select(r => (DateTimeOffset?)r.StartedUtc).Max();
                 if (latest is { } seen && seen > _observing[watch]) _observing[watch] = seen;
-                Set(new(scheduler, AlertKind.Missing, watch.Group, watch.Job), now - _observing[watch] > watch.MaximumSilence,
+                var missing = now - _observing[watch] > watch.MaximumSilence;
+                if (sample.Truncated && missing && oldest >= now - watch.MaximumSilence) continue;
+                Set(new(scheduler, AlertKind.Missing, watch.Group, watch.Job), missing,
                     "No execution observed within the expected interval.", now);
             }
 
+            if (incompleteWindow) return;
             foreach (var group in observed.GroupBy(r => (r.JobGroup, r.JobName)))
             {
                 var (g, name) = group.Key;
@@ -137,7 +163,10 @@ internal sealed class AlertLedger(IOptions<SchedulerDashboardOptions> options, S
             {
                 if (_active.Count >= 2000) return;
                 var target = _rules.IncludeTargetNames && key.Target is not null ? key.Group + " / " + key.Target : null;
-                alert = new(Guid.NewGuid().ToString("N"), key.Scheduler, key.Kind, target, summary, now);
+                alert = new(Guid.NewGuid().ToString("N"), key.Scheduler, key.Kind, target, summary, now)
+                {
+                    Resource = target is not null && key.Group is not null && key.Target is not null ? new(key.Group, key.Target) : null
+                };
                 _active[key] = alert;
                 recorder.Alert(alert);
                 if (options.Value.Telemetry) SupervisorTelemetry.Incidents.Add(1, new KeyValuePair<string, object?>("kind", alert.Kind.ToString()));
@@ -167,6 +196,7 @@ internal sealed class AlertLedger(IOptions<SchedulerDashboardOptions> options, S
     private bool Queue(SupervisorAlert alert)
     {
         if (Notifications.Writer.TryWrite(alert)) return true;
+        if (options.Value.Telemetry) SupervisorTelemetry.NotificationOverflows.Add(1);
         logger.LogWarning("Notification queue full for alert {AlertId}", alert.Id);
         return false;
     }
@@ -190,6 +220,11 @@ internal sealed class AlertDelivery(AlertLedger ledger, IOptions<SchedulerDashbo
                 try { await destination.SendAsync(alert, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false); }
                 catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
                 {
+                    if (options.Value.Telemetry)
+                    {
+                        var channel = destination switch { AlertWebhook hook => hook.Channel, AlertEmail => "smtp", _ => "custom" };
+                        SupervisorTelemetry.DeliveryFailures.Add(1, new KeyValuePair<string, object?>("channel", channel));
+                    }
                     logger.LogWarning("Delivery of {AlertId} to {Destination} failed ({ErrorType})", alert.Id, destination.GetType().Name, ex.GetType().Name);
                 }
             }

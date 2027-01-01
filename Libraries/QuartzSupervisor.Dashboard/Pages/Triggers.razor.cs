@@ -46,6 +46,7 @@ public partial class Triggers : IDisposable
             var admin = await Context.CanAsync(DashboardPermission.Administer, scheduler, _lifetime.Token);
             var page = await Queries.GetTriggersAsync(scheduler, Search, Math.Max(0, Skip), _lifetime.Token, Group, State);
             if (request != _request || scheduler != Context.SchedulerName) return;
+            if (_operate != operate || _admin != admin) _selected.Clear();
             _operate = operate; _admin = admin; _page = page;
             _selected.IntersectWith(page.Items.Where(x => !x.IsManualRun).Select(x => new DashboardKey(x.Group, x.Name)));
         }
@@ -56,6 +57,7 @@ public partial class Triggers : IDisposable
             _error = L.Format("Triggers unavailable. {0}", L[DashboardErrors.Describe(ex)]);
             _operate = _admin = false;
             _page = new([], false, 0, 50); _selected.Clear();
+            if (ex is UnauthorizedAccessException) { _outcomes = []; _message = null; }
         }
         finally { if (request == _request) _loading = false; }
     }
@@ -81,10 +83,11 @@ public partial class Triggers : IDisposable
         if (action == "delete")
         {
             var selection = keys.Length == 1 ? $"{keys[0].Group} / {keys[0].Name}" : L.Format("{0} triggers", keys.Length);
-            if (!await JS.ConfirmAsync(L.Format("Delete {0}?", selection), L.Format("Remove the selected triggers from {0}. A non-durable job is deleted with its last trigger.", scheduler), L["Delete"], true)) return;
+            if (!await Context.ConfirmAsync(JS, scheduler, L.Format("Delete {0}?", selection), L.Format("Remove the selected triggers from {0}. A non-durable job is deleted with its last trigger.", Context.CommandTarget(scheduler)), L["Delete"], true)) return;
         }
         if (_lifetime.IsCancellationRequested) return;
-        if (scheduler != Context.SchedulerName) return;
+        if (scheduler != Context.SchedulerName || _acting || (single is null && !_selected.SetEquals(keys))) return;
+        _outcomes = [];
         _acting = true; _error = _message = null;
         try
         {
@@ -92,7 +95,9 @@ public partial class Triggers : IDisposable
             if (scheduler != Context.SchedulerName) return;
             _outcomes = outcomes;
             _message = L.Format("{0} of {1} trigger actions succeeded.", _outcomes.Count(x => x.Succeeded), _outcomes.Count);
-            foreach (var result in _outcomes.Where(x => x.Succeeded)) _selected.Remove(new(result.Group, result.Name));
+            // Only a known rejection may remain preselected. Never replay a completed or ambiguous write.
+            foreach (var result in _outcomes.Where(x => x.Succeeded || x.Error == CommandOutcome.Unknown))
+                _selected.Remove(new(result.Group, result.Name));
             await LoadAsync();
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }

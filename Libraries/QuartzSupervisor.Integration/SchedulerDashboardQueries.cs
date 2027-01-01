@@ -529,6 +529,12 @@ internal sealed class SchedulerDashboardQueries(DashboardBackend backend, Remote
         return journal.Read(schedulerName);
     }
 
+    internal async Task<AlertSnapshot> ReadAlertSnapshotAsync(string schedulerName, CancellationToken ct)
+    {
+        await access.AuthorizeAsync(schedulerName, DashboardPermission.View, ct).ConfigureAwait(false);
+        return alerts.Snapshot(schedulerName);
+    }
+
     public async Task<IReadOnlyList<SupervisorAlert>> GetAlertsAsync(string schedulerName, CancellationToken ct)
     {
         await access.AuthorizeAsync(schedulerName, DashboardPermission.View, ct).ConfigureAwait(false);

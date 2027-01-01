@@ -56,7 +56,7 @@ public partial class Execution : IDisposable
         var scheduler = _scheduler;
         var id = _loadedId;
         var fireId = _run!.FireInstanceId!;
-        if (!await JS.ConfirmAsync(L.Format("Cancel {0}?", _run.JobName), L.Format("This asks {0} to interrupt this run. The job must support cancellation. Work already done remains in place.", scheduler), L["Request cancellation"], true)
+        if (!await Context.ConfirmAsync(JS, scheduler, L.Format("Cancel {0}?", _run.JobName), L.Format("This asks {0} to interrupt this run. The job must support cancellation. Work already done remains in place.", Context.CommandTarget(scheduler)), L["Request cancellation"], true)
             || scheduler != _scheduler || id != _loadedId || !CanCancel || _lifetime.IsCancellationRequested) return;
         _acting = true;
         try
@@ -71,6 +71,8 @@ public partial class Execution : IDisposable
         catch (Exception ex) { if (scheduler == _scheduler && id == _loadedId) _error = L[DashboardErrors.Describe(ex)]; }
         finally { _acting = false; }
     }
+    private string PrepareUrl(DashboardExecution run) => Context.Url("job", _scheduler, new Dictionary<string, string?>
+    { ["group"] = run.JobGroup, ["name"] = run.JobName, ["prepare"] = "true" });
     private string EntityUrl(string page, string group, string name) => Context.Url(page, _scheduler, new Dictionary<string, string?> { ["group"] = group, ["name"] = name });
     private static string Time(DateTimeOffset? value) => value?.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss.fff 'UTC'") ?? "Not reported";
     public void Dispose() { ++_version; _lifetime.Cancel(); _lifetime.Dispose(); }

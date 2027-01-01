@@ -61,11 +61,13 @@ Add [incidents, webhooks, SQL history or OpenTelemetry](docs/monitoring.md) as n
 
 The solution uses SDK **11.0.101**, Quartz.NET **4.10.1** and a separate Quartz **3.22.15** connector. The dashboard and integration packages target `net11.0` and `net10.0`. The connector targets `net8.0` and can run in newer ASP.NET Core processes.
 
+This branch prepares **1.0.0-rc.2**. The public download links below refer to RC1. For the new candidate use the [local feed and pilot checklist](docs/upgrade.md#rc2-pilot) or build this checkout.
+
 ### Try it locally
 
 With the [command-line tool](docs/viewer.md) installed, run `quartz-supervisor --demo`. Open [127.0.0.1:5210](http://127.0.0.1:5210/). The four sample jobs live in memory. Use `--api orders=https://orders.example/quartz-api` to connect a real scheduler in read-only mode.
 
-**[Download the .NET demo](https://github.com/nathan5580/QuartzSupervisor/releases/download/v1.0.0-rc.1/QuartzSupervisor-Demo.zip)** and extract it. The [quick start](Samples/QuickStart/README.md) covers macOS, Linux and Windows. With the ASP.NET Core 11 runtime installed, run `dotnet QuartzSupervisor.Demo.dll demo` or `dotnet QuartzSupervisor.Demo.dll multi` from the extracted directory. The second command starts a Quartz 3 service, a Quartz 4 service and one local viewer.
+**[Download the RC1 .NET demo](https://github.com/nathan5580/QuartzSupervisor/releases/download/v1.0.0-rc.1/QuartzSupervisor-Demo.zip)** and extract it. The [quick start](Samples/QuickStart/README.md) covers macOS, Linux and Windows. With the ASP.NET Core 11 runtime installed, run `dotnet QuartzSupervisor.Demo.dll demo` or `dotnet QuartzSupervisor.Demo.dll multi` from the extracted directory. The second command starts a Quartz 3 service, a Quartz 4 service and one local viewer.
 
 **From source**, use the .NET 11 SDK.
 
@@ -76,6 +78,8 @@ dotnet run --project Samples/Embedded --no-launch-profile -- --environment Devel
 Open [the demo](http://127.0.0.1:5000/quartz-supervisor/). It runs in-memory jobs, including a deliberate validation failure, a cancellable delay and a report with progress. Development enables anonymous controls. Restarting clears the sample.
 
 ### Install from NuGet
+
+For RC2, use the [verified candidate packages](docs/upgrade.md#rc2-pilot). To keep the previously published version, use the following command.
 
 Add [QuartzSupervisor 1.0.0-rc.1](https://www.nuget.org/packages/QuartzSupervisor/1.0.0-rc.1) to the ASP.NET Core project that will serve the dashboard.
 

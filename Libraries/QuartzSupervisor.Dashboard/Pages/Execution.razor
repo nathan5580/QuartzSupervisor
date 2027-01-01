@@ -4,7 +4,7 @@
 <main class="page detail-page" id="main-content" tabindex="-1">
     <nav class="breadcrumb" aria-label="@L["Breadcrumb"]"><a href="@Context.Url("timeline", _scheduler)">@L["Timeline"]</a><span aria-hidden="true"> / </span><span>@L["Execution"]</span></nav>
     <header class="page-heading"><div><h1>@L["Execution details"]</h1><p class="page-description">@L["Run state, timing, progress, and diagnostics."]</p></div></header>
-    @if (_error is not null) { <p class="notice notice-error" role="alert">@_error <button class="button-quiet" @onclick="LoadAsync">@L["Retry"]</button></p> }
+    @if (_error is not null) { <p class="notice notice-error" role="alert">@_error <button class="button-quiet" @onclick="LoadAsync">@L["Refresh"]</button></p> }
     @if (_message is not null) { <p class="notice" role="status">@_message</p> }
     @if (_loading) { <p role="status">@L["Loading execution…"]</p> }
     else if (_run is null && _error is null) { <div class="empty-state"><h2>@L["Execution not available"]</h2><p>@L["This execution may have finished, expired from history or started on another node."] @if (_details is not null) { @L.History(_details.Capabilities.HistoryDescription) }</p></div> }
@@ -15,6 +15,17 @@
             <dl class="detail-grid"><div><dt>@L["Job"]</dt><dd><a href="@EntityUrl("job", _run.JobGroup, _run.JobName)">@_run.JobGroup / @_run.JobName</a></dd></div><div><dt>@L["Trigger"]</dt><dd>@if (!string.IsNullOrEmpty(_run.TriggerName)) { <a href="@EntityUrl("trigger", _run.TriggerGroup, _run.TriggerName)">@_run.TriggerGroup / @_run.TriggerName</a> } else { <span>@L["Not reported"]</span> }</dd></div><div><dt>@L["Invocation"]</dt><dd>@(_run.IsManualRun ? L["Manual run"] : L["Scheduled / native execution"])</dd></div><div><dt>@L["Scheduler / node"]</dt><dd>@_scheduler / @_run.InstanceId</dd></div><div><dt>@L["Scheduled"]</dt><dd>@Time(_run.ScheduledUtc)</dd></div><div><dt>@L["Started"]</dt><dd>@Time(_run.StartedUtc)</dd></div><div><dt>@L["Completed"]</dt><dd>@(_run.CompletedUtc is null ? L["Not completed in this snapshot"] : Time(_run.CompletedUtc))</dd></div><div><dt>@L["Duration"]</dt><dd>@(_run.CompletedUtc is { } completed ? (completed - _run.StartedUtc).ToString(@"d\.hh\:mm\:ss\.fff") : L["Still running; no final duration"])</dd></div><div><dt>@L["Native entry"]</dt><dd class="mono">@(_run.EntryId ?? L["Not assigned"])</dd></div><div><dt>@L["Progress"]</dt><dd>@(_run.Progress is { } progress ? $"{progress}%" : L["Not reported"]) @_run.ProgressMessage</dd></div></dl>
             <p class="help-text">@L["Snapshot"] @Time(_captured) · @Updates.GetFreshness(_scheduler).Mode</p>
             @if (Updates.GetFreshness(_scheduler).Message is { } freshnessMessage) { <p class="notice">@freshnessMessage</p> }
+            @if (_run.IsError && _run.CompletedUtc is not null)
+            {
+                @if (_details?.Capabilities.CanOperate == true && !Context.ReadOnly)
+                {
+                    <a class="button-secondary" href="@PrepareUrl(_run)">@L["Prepare a new run"]</a>
+                }
+                else
+                {
+                    <p class="help-text">@L["Read-only access. You cannot start a new run here."]</p>
+                }
+            }
             @if (_run.CompletedUtc is null)
             {
                 <p class="help-text">@L["Cancellation is cooperative and node-local. A request does not force termination, roll back changes, or prove that a job stopped."]</p>

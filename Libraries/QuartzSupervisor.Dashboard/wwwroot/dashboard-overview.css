@@ -428,3 +428,17 @@ h1[tabindex="-1"]:focus-visible { outline: none; }
     .view-switch button { padding-inline: 9px; }
     .view-switch .qs-icon { display: none; }
 }
+
+.overview .chart-failures {
+    position: relative; padding: 0; border: 0; min-height: 0; background: transparent;
+    color: var(--danger); font: inherit; font-weight: 650; cursor: pointer;
+    text-decoration: underline; text-underline-offset: 3px; white-space: nowrap;
+}
+.overview .chart-failures::after { content: ""; position: absolute; inset: -6px -3px; }
+.overview .chart-failures[aria-pressed=true] { text-decoration-thickness: 2px; }
+.overview .chart-filter-label { margin: 6px 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.overview .run-row:focus-visible { outline-offset: -3px; }
+@media (max-width: 430px) {
+    .overview .trend-legend { column-gap: 8px; }
+    .overview .trend-legend span { gap: 4px; }
+}

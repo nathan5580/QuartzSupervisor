@@ -117,8 +117,15 @@
                                         <td data-label="@L["Action / target"]"><span>@entry.Action <span class="sub-cell">@entry.Target</span></span></td>
                                         <td data-label="@L["Result"]">
                                             <span>
-                                                <span class="status-badge" data-state="@(entry.Succeeded ? "Completed" : "Failed")">@(entry.Succeeded ? L["Succeeded"] : L["Failed"])</span>
-                                                @if (entry.Error is not null) { <span class="sub-cell">@entry.Error</span> }
+                                                @if (entry.Error == CommandOutcome.Unconfirmed)
+                                                {
+                                                    <span class="status-badge" data-state="Unknown">@L[CommandOutcome.Unconfirmed]</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="status-badge" data-state="@(entry.Succeeded ? "Completed" : "Failed")">@(entry.Succeeded ? L["Succeeded"] : L["Failed"])</span>
+                                                    @if (entry.Error is not null) { <span class="sub-cell">@entry.Error</span> }
+                                                }
                                             </span>
                                         </td>
                                     </tr>

@@ -30,3 +30,4 @@ check_baseline() {
 
 check_baseline c27319f155f6c8a06e94dea8147028f705f7ce17 0.2.0
 check_baseline 8756d7b7467c29cfc5f21364f9ccedf2fc64edce 0.8.0
+check_baseline 797c65c34c349a0257e8d1cd6b1fd789f74a22ec 1.0.0-rc.1

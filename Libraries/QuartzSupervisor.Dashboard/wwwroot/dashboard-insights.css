@@ -216,3 +216,24 @@
     .fleet .source-row .row-time, .fleet .source-row .status-badge { grid-column: 2; }
     .fleet .source-row .source-running, .fleet .source-row .source-error { grid-column: 1; grid-row: 2; }
 }
+
+.incident-coverage {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface);
+    color: var(--warning);
+    font-size: 13px;
+    border-inline-start: 3px solid currentColor;
+    border-radius: 12px;
+    padding: 6px 12px;
+    overflow-wrap: anywhere;
+}
+.incident-coverage > span { flex: 1; }
+.incident-coverage > svg { flex: none; }
+.incident-list .incident-link { justify-self: start; min-height: 36px; }
+.incident-list .incident-link:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.incident-list:not(.overview-grid *) article { grid-template-columns: 1fr 1.1fr 1.4fr auto auto; }
+@media (max-width: 900px) {
+    .incident-list:not(.overview-grid *) article { grid-template-columns: 1fr; gap: 6px; }
+}

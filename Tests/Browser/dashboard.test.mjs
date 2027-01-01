@@ -666,3 +666,162 @@ test("timeline filters, custom UTC dates and narrow list stay in sync with the c
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
 });
+
+test("preparing a failed job never submits a command until confirmed and only follows the new attempt", { timeout: 60000 }, async t => {
+    const server = await start(t, embedded, { ASPNETCORE_ENVIRONMENT: "Development" });
+    const page = await open(t, server + "/quartz-supervisor/", { viewport: { width: 390, height: 844 } });
+    await page.locator('.run-row[data-state="Failed"]').filter({ hasText: "validation-example" }).first().click();
+    const prepare = page.getByRole("link", { name: "Prepare a new run" });
+    await prepare.waitFor();
+    const oldRun = new URL(page.url()).searchParams.get("id");
+    assert.ok(oldRun);
+    await prepare.click();
+    await page.waitForURL(url => url.searchParams.get("prepare") === "true");
+    assert.deepEqual([...new URL(page.url()).searchParams.keys()].sort(), ["group", "name", "prepare", "scheduler"]);
+    await page.locator(".notice").filter({ hasText: "current job settings" }).waitFor();
+    const historyRows = page.locator('[aria-labelledby="job-history-heading"] tbody tr');
+    assert.equal(await historyRows.count(), 1);
+    const run = page.getByRole("button", { name: "Run now", exact: true });
+    await run.click();
+    await page.locator("#qs-confirm[open]").filter({ hasText: "Operations" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.locator("#qs-confirm").waitFor({ state: "hidden" });
+    assert.equal(await page.locator(".manual-run-notice").count(), 0);
+    assert.equal(await historyRows.count(), 1);
+    await run.click();
+    await page.locator("#qs-confirm[open] [value=accept]").click();
+    const result = page.locator(".manual-run-notice a.entity-link").filter({ hasText: "Failed" });
+    await result.waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await result.click();
+    await page.locator('[data-state="Failed"]').first().waitFor();
+    assert.notEqual(new URL(page.url()).searchParams.get("id"), oldRun);
+    await page.locator(".detail-grid dd").filter({ hasText: "Manual run" }).waitFor();
+});
+
+test("an incident opens its scoped job and chart failure filtering survives Back", { timeout: 60000 }, async t => {
+    const server = await start(t, embedded, { ASPNETCORE_ENVIRONMENT: "Development", Dashboard__PathBase: "/portal" });
+    const page = await open(t, server + "/portal/quartz-supervisor/");
+    const summary = page.locator(".incident-list summary");
+    await summary.waitFor({ timeout: 20000 });
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    const link = page.locator(".incident-link").first();
+    const href = new URL(await link.getAttribute("href"), server);
+    assert.equal(href.pathname, "/portal/quartz-supervisor/job");
+    assert.equal(href.searchParams.get("scheduler"), "Operations");
+    assert.equal(href.searchParams.get("group"), "diagnostics");
+    assert.equal(href.searchParams.get("name"), "validation-example");
+    await link.click();
+    await page.locator('[aria-labelledby="job-history-heading"] tbody tr').first().waitFor();
+    await page.goBack();
+    await page.locator(".incident-list[open] .incident-link:focus").waitFor();
+    await summary.click();
+    await page.locator(".trend .filters button").filter({ hasText: "1h" }).click();
+    await page.waitForURL(u => u.searchParams.get("period") === "1h");
+    await page.locator(".chart-failures").click();
+    await page.locator(".chart-filter-label").filter({ hasText: "1h" }).waitFor();
+    const failure = page.locator('.run-row[data-state="Failed"]').first();
+    await failure.click();
+    await page.locator(".detail-grid").first().waitFor();
+    await page.goBack();
+    await page.locator(".chart-filter-label").filter({ hasText: "1h" }).waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("activity"), "chart");
+    await page.locator(".run-row:focus").waitFor();
+    await page.locator(".activity-filters button").last().click();
+    await page.waitForURL(u => u.searchParams.get("activity") === "failed");
+    assert.equal(new URL(page.url()).searchParams.get("period"), "1h");
+});
+
+test("remote feed loss and browser circuit recovery keep the selected service isolated", { timeout: 75000 }, async t => {
+    const { createServer, request: forward } = await import("node:http");
+    const api = await start(t, "Samples/Quartz4Api/bin/Release/net11.0/Quartz4Api.dll", { DemoToken: "test-orders", Port: "0" });
+    const peer = await start(t, "Samples/Quartz3Api/bin/Release/net11.0/Quartz3Api.dll", { DemoToken: "test-stock", Port: "0" });
+    // Terminate only this test fixture's event stream. All other reads still use the real API.
+    let stream;
+    const relay = createServer((req, res) => {
+        const upstream = forward(api + req.url, { headers: { ...req.headers, host: new URL(api).host }, method: req.method }, incoming => {
+            if (req.url.endsWith("/events")) stream = res;
+            res.writeHead(incoming.statusCode, incoming.headers);
+            incoming.on("error", () => res.destroy());
+            incoming.pipe(res);
+        });
+        res.on("close", () => upstream.destroy());
+        upstream.on("error", () => res.destroy());
+        req.pipe(upstream);
+    });
+    relay.listen(0, "127.0.0.1");
+    await once(relay, "listening");
+    t.after(() => { relay.closeAllConnections(); relay.close(); });
+    const viewer = await start(t, "Samples/Standalone/bin/Release/net11.0/QuartzSupervisor.Standalone.dll", {
+        Port: "0", Apis__orders__Url: "http://127.0.0.1:" + relay.address().port + "/quartz-api",
+        Apis__orders__Token: "test-orders", Apis__orders__ReadOnly: "true",
+        Apis__stock__Url: peer + "/quartz-api", Apis__stock__Token: "test-stock"
+    });
+    const browser = await engine.launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage();
+    page.setDefaultTimeout(20000);
+    let socket, connections = 0;
+    await page.routeWebSocket(/\/_blazor\?/, ws => {
+        const peer = ws.connectToServer();
+        connections++;
+        socket = { ws, peer };
+    });
+    await page.goto(viewer + "/quartz-supervisor/");
+    await page.locator('.app-shell[data-interactive="true"] .source-link').filter({ hasText: "orders" }).click();
+    const live = page.locator('.live-label[data-mode="remote"]');
+    await live.waitFor();
+    assert.ok(stream);
+    stream.destroy();
+    await page.locator('.live-label[data-mode="snapshot"]').waitFor();
+    await live.waitFor();
+    const before = connections;
+    assert.ok(socket);
+    await Promise.all([socket.ws.close({ code: 4000 }), socket.peer.close({ code: 4000 })]);
+    const limit = Date.now() + 15000;
+    while (connections === before && Date.now() < limit) await new Promise(resolve => setTimeout(resolve, 100));
+    assert.ok(connections > before, "the browser opens a new socket");
+    await page.locator("#components-reconnect-modal").waitFor({ state: "hidden" });
+    await page.locator(".theme-toggle").click();
+    await page.locator('[data-theme="dark"]').waitFor({ state: "attached" });
+    await live.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("scheduler"), "orders/DefaultQuartzScheduler");
+    assert.equal(await page.getByRole("button", { name: "Standby", exact: true }).count(), 0);
+    const runs = await page.locator(".run-row").evaluateAll(rows => rows.map(row => row.href));
+    assert.equal(runs.length, new Set(runs).size);
+    assert.doesNotMatch(await page.content(), /test-orders|test-stock/);
+});
+
+test("schedule review preserves UTC bounds across daylight saving changes", { timeout: 60000 }, async t => {
+    const server = await start(t, embedded, { ASPNETCORE_ENVIRONMENT: "Development" });
+    const root = server + "/quartz-supervisor/";
+    const page = await open(t, root, { viewport: { width: 375, height: 667 } });
+    const year = new Date().getUTCFullYear() + 1;
+    for (const [month, direction] of [[3, "forward"], [10, "back"]]) {
+        const last = new Date(Date.UTC(year, month, 0));
+        last.setUTCDate(last.getUTCDate() - last.getUTCDay());
+        const day = offset => new Date(+last + offset * 86400000).toISOString().slice(0, 10);
+        await page.goto(root + "trigger?create=true&jobGroup=reports&jobName=daily-summary");
+        await page.locator('.app-shell[data-interactive="true"]').waitFor();
+        await page.locator("#trigger-name").fill("dst-preview");
+        await page.locator("#trigger-zone").fill("Europe/Luxembourg");
+        await page.locator("#trigger-zone").blur();
+        await page.locator("#trigger-cron").fill("0 30 2 * * ?");
+        await page.locator("#trigger-cron").blur();
+        await page.locator(".schedule-options-toggle").click();
+        await page.locator("#trigger-start").fill(day(-2) + "T00:00");
+        await page.locator("#trigger-end").fill(day(12) + "T20:15");
+        await page.locator("#trigger-misfire").selectOption("DoNothing");
+        await page.getByRole("button", { name: "Preview next 10 and review" }).click();
+        await page.locator(".preview-list li strong").first().waitFor();
+        const table = await page.locator(".schedule-review table").innerText();
+        assert.ok(table.includes(day(-2) + " 00:00:00 UTC"));
+        assert.ok(table.includes(day(12) + " 20:15:00 UTC"));
+        const review = await page.locator(".schedule-review").innerText();
+        assert.ok(review.includes("Clocks move " + direction));
+        assert.ok(review.includes("Skip missed starts"));
+        if (month === 10) assert.ok(review.includes("Repeated local time"));
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+});

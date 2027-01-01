@@ -117,6 +117,14 @@ The adapter creates one table, `qs_supervisor_events`, with lookup and expiry in
 
 Writes use a bounded queue and transactions of up to 100 events. An unavailable store retries every five seconds. The host logs dropped events on overflow. Use a dedicated audit sink for compliance requirements that need delivery guarantees.
 
+## Interpreting incomplete observations
+
+The incident list reports unreadable sources and marks a sample as stale after two monitoring intervals plus ten seconds. Truncated history can leave part of a rule's time window unobserved. In that case the monitor cannot establish a missing run or a recovery from missing evidence alone. A hidden target opens the surrounding time window without a resource name.
+
+Preparing a new run reads the current job. Confirmation schedules new work with its own effects. A unique manual trigger can link a native request to its execution. When a connector cannot identify it, inspect the filtered history. Never use proximity in time as proof of a match.
+
+A lost response can leave the outcome unknown. The audit entry has `Succeeded = false` and `Error = "Unconfirmed"` in this case. Check the scheduler before repeating a command. Bulk results distinguish rejected, unsent and uncertain items. Successful and uncertain items leave the selection.
+
 ## Export metrics and traces
 
 Install `QuartzSupervisor.OpenTelemetry` and call `builder.Services.AddQuartzSupervisorTelemetry()` from the matching namespace. The adapter attaches to the host's OpenTelemetry configuration. Select exporters in the host. The dashboard configures no collector address.
@@ -124,6 +132,9 @@ Install `QuartzSupervisor.OpenTelemetry` and call `builder.Services.AddQuartzSup
 | Meter or activity source | Instruments |
 | --- | --- |
 | `QuartzSupervisor` metrics | `quartz.supervisor.commands`, `quartz.supervisor.executions`, `quartz.supervisor.duration` in seconds, `quartz.supervisor.incidents` |
+| Archive queue | `quartz.supervisor.archive.dropped` counts events lost on overflow |
+| Alert queue | `quartz.supervisor.notifications.overflow` counts overflows |
+| Alert delivery | `quartz.supervisor.notifications.failed` counts failed sends by channel |
 | `QuartzSupervisor` traces | `quartz.command` and `quartz.execution` |
 
 Labels use operation types and outcomes. Execution spans describe observed completions after startup. For complete application traces, instrument the job host too. Check existing policies for sampling, resource names and export destinations.

@@ -21,9 +21,24 @@
             </div>
         }
     </header>
+    @if (Prepare && _job is not null && _receipt is null)
+    {
+        <p class="notice" role="status">
+            @if (_operate && !Context.ReadOnly)
+            {
+                <strong>@L["Prepare a new run"] · @Context.CommandTarget(Context.SchedulerName)</strong>
+                @L["Check for existing changes and running jobs first. This will use the current job settings, without copying prior overrides."]
+            }
+            else { @L["Read-only access. You cannot start a new run here."] }
+        </p>
+    }
     @if (_loading && _job is null && _types.Count == 0) { <p class="text-muted" role="status">@L["Refreshing job…"]</p> }
     @if (_error is not null) { <p class="notice notice-error" role="alert">@_error <button class="button-quiet" @onclick="LoadAsync">@L["Refresh"]</button></p> }
     @if (_message is not null) { <p class="notice notice-success" role="status">@_message</p> }
+    @if (_receipt is { } receipt && _operate && receipt.Scheduler == Context.SchedulerName)
+    {
+        <ManualRunNotice @key="receipt" Scheduler="@receipt.Scheduler" Job="@receipt.Job" Trigger="@receipt.Trigger" Accepted="@receipt.Accepted" />
+    }
     @if (Create)
     {
         @if (!_admin && !_loading) { <p class="notice">@L["Creating jobs requires administrator permission."]</p> }
@@ -54,7 +69,7 @@
             <div class="detail-side">
                 @if (_operate && _job.ParameterSchema.Count > 0)
                 {
-                    <details class="panel panel-content run-options" id="run-job" open="@Run"><summary>@L["Run with parameters"]</summary><p class="help-text">@L["Run once with these values. Existing schedules stay unchanged."]</p>
+                    <details class="panel panel-content run-options" id="run-job" open="@(Run || Prepare)"><summary>@L["Run with parameters"]</summary><p class="help-text">@L["Run once with these values. Existing schedules stay unchanged."]</p>
                         <form @onsubmit="RunAsync" @onsubmit:preventDefault="true"><fieldset disabled="@_acting"><legend class="sr-only">@L["Run parameters"]</legend>
                             <div class="form-grid"><ParameterFields Schema="_job.ParameterSchema" Values="_parameters" Prefix="run-job" AllowStoredValues="true" /></div>
                             <div class="form-actions"><button class="button-primary" type="submit">@(_acting ? L["Working…"] : L["Run now"])</button></div>

@@ -39,6 +39,46 @@ public sealed class ArchiveTests
         return connection;
     }
 
+    private sealed class FailedSink : IAlertDestination
+    {
+        public Task SendAsync(SupervisorAlert alert, CancellationToken cancellationToken) =>
+            Task.FromException(new IOException("internal-test-destination"));
+    }
+
+    [Fact]
+    public async Task Archive_drops_full_alert_queues_and_delivery_failures_have_separate_safe_counters()
+    {
+        var config = Options.Create(new SchedulerDashboardOptions
+        {
+            Telemetry = true,
+            Alerts = new() { Enabled = true },
+            Archive = new() { QueueCapacity = 1 }
+        });
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var ct = limit.Token;
+        using var listener = new MeterListener();
+        var received = new System.Collections.Concurrent.ConcurrentBag<(string Name, string Labels)>();
+        listener.InstrumentPublished = (instrument, meter) =>
+        {
+            if (instrument.Meter.Name == SupervisorTelemetry.Name) meter.EnableMeasurementEvents(instrument);
+        };
+        listener.SetMeasurementEventCallback<long>((meter, value, tags, state) =>
+            received.Add((meter.Name, string.Join(",", tags.ToArray().Select(t => $"{t.Key}={t.Value}")))));
+        listener.Start();
+        using var recorder = new SupervisorRecorder(config, NullLogger<SupervisorRecorder>.Instance, new StartingStore());
+        var ledger = new AlertLedger(config, recorder, NullLogger<AlertLedger>.Instance);
+        for (var i = 0; i < 257; i++) ledger.Availability("private-source-" + i, false, DateTimeOffset.UtcNow);
+        Assert.Equal(256, recorder.Lost);
+        Assert.Contains(received, r => r == ("quartz.supervisor.archive.dropped", ""));
+        Assert.Contains(received, r => r == ("quartz.supervisor.notifications.overflow", ""));
+        using var worker = new AlertDelivery(ledger, config, [new FailedSink()], NullLogger<AlertDelivery>.Instance);
+        await worker.StartAsync(ct);
+        while (!received.Any(r => r.Name == "quartz.supervisor.notifications.failed")) await Task.Delay(5, ct);
+        await worker.StopAsync(ct);
+        Assert.Contains(received, r => r == ("quartz.supervisor.notifications.failed", "channel=custom"));
+        Assert.DoesNotContain(received, r => r.Labels.Contains("private-source") || r.Labels.Contains("internal-test"));
+    }
+
     [Fact]
     public async Task Early_archive_readers_wait_for_one_initialization_and_can_cancel_independently()
     {

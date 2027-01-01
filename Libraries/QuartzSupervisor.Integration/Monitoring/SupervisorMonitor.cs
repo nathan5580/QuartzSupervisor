@@ -18,6 +18,10 @@ public static class SupervisorTelemetry
     internal static readonly Histogram<double> Duration = _meter.CreateHistogram<double>("quartz.supervisor.duration", "s");
     internal static readonly Counter<long> Incidents = _meter.CreateCounter<long>("quartz.supervisor.incidents", "{incident}");
 
+    internal static readonly Counter<long> ArchiveDrops = _meter.CreateCounter<long>("quartz.supervisor.archive.dropped");
+    internal static readonly Counter<long> NotificationOverflows = _meter.CreateCounter<long>("quartz.supervisor.notifications.overflow");
+    internal static readonly Counter<long> DeliveryFailures = _meter.CreateCounter<long>("quartz.supervisor.notifications.failed");
+
     internal static void Record(DashboardExecution run, bool traces)
     {
         if (run.CompletedUtc is not { } end || end < run.StartedUtc) return;
@@ -110,7 +114,8 @@ internal sealed class SupervisorMonitor(IServiceScopeFactory scopes, IOptions<Sc
                         catch (Exception) when (!token.IsCancellationRequested) { }
                     }
                     var finished = history?.Page.Items ?? [];
-                    alerts.Observe(new(name, status, finished, running, capacity, history?.Available is true), now);
+                    alerts.Observe(new(name, status, finished, running, capacity, history?.Available is true,
+                        history?.Page.HasMore is true || finished.Count >= 500), now);
                     foreach (var run in finished.Reverse())
                     {
                         var key = (name, run.Id);
